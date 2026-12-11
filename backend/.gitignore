@@ -1,0 +1,52 @@
+
+# ==================================
+# Environment variables and secrets
+# ==================================
+.env
+.env.*
+!.env.example
+
+# ==================================
+# Node.js dependencies
+# ==================================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# ==================================
+# Build outputs
+# ==================================
+dist/
+build/
+.next/
+out/
+
+# ==================================
+# Coverage and testing
+# ==================================
+coverage/
+.nyc_output/
+
+# ==================================
+# Logs
+# ==================================
+logs/
+*.log
+
+# ==================================
+# Operating system files
+# ==================================
+.DS_Store
+Thumbs.db
+
+# ==================================
+# IDE and editor
+# ==================================
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.example.json
+.idea/
+*.swp
+*.swo
+

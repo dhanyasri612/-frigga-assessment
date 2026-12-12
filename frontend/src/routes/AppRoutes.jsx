@@ -5,7 +5,10 @@ import Register from "../pages/auth/Register";
 import VerifyEmail from "../pages/auth/VerifyEmail";
 import ForgotPassword from "../pages/auth/ForgotPassword";
 import ResetPassword from "../pages/auth/ResetPassword";
+
 import ProtectedRoute from "./ProtectedRoute";
+import ProfileSetup from "../pages/onboarding/ProfileSetup";
+import Feed from "../pages/feed/Feed";
 
 function AppRoutes() {
   return (
@@ -20,16 +23,11 @@ function AppRoutes() {
 
       {/* Protected routes */}
       <Route element={<ProtectedRoute />}>
-        <Route
-          path="/feed"
-          element={
-            <div className="min-h-screen p-10 text-2xl font-bold text-[#101B35]">
-              Welcome to ConnectMinds! Your feed is coming soon.
-            </div>
-          }
-        />
+        <Route path="/onboarding" element={<ProfileSetup />} />
+        <Route path="/feed" element={<Feed />} />
       </Route>
 
+      {/* Fallback */}
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
   );

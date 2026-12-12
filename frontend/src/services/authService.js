@@ -1,4 +1,5 @@
 import api from "./api";
+import useAuthStore from "../store/authStore";
 
 export const loginUser = async (credentials) => {
   const response = await api.post("/auth/login", credentials);
@@ -25,15 +26,26 @@ export const forgotPassword = async (data) => {
   return response.data;
 };
 
-export const resetPassword = async (data) => {
-  const response = await api.post("/auth/reset-password", data);
+export const resetPassword = async ({ email, otp, newPassword }) => {
+  const response = await api.post("/auth/reset-password", {
+    email,
+    otp,
+    newPassword,
+  });
+
   return response.data;
 };
 
+
 export const logoutUser = async () => {
-  const response = await api.post("/auth/logout");
-  return response.data;
+  try {
+    const response = await api.post("/auth/logout");
+    return response.data;
+  } finally {
+    useAuthStore.getState().clearAuth();
+  }
 };
+
 
 export const getCurrentUser = async () => {
   const response = await api.get("/auth/me");
@@ -43,4 +55,39 @@ export const getCurrentUser = async () => {
 export const refreshSession = async () => {
   const response = await api.post("/auth/refresh");
   return response.data;
+};
+
+
+let initializationPromise = null;
+
+export const restoreSession = () => {
+  // Prevent duplicate refresh requests in React StrictMode.
+  if (initializationPromise) {
+    return initializationPromise;
+  }
+
+  initializationPromise = (async () => {
+    try {
+      const refreshResponse = await refreshSession();
+
+      const accessToken = refreshResponse.data.accessToken;
+
+      const profileResponse = await api.get("/auth/me", {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      });
+
+      const user = profileResponse.data.data.user;
+
+      useAuthStore.getState().setAuth(user, accessToken);
+    } catch (error) {
+      useAuthStore.getState().clearAuth();
+      console.log(error);
+    } finally {
+      initializationPromise = null;
+    }
+  })();
+
+  return initializationPromise;
 };

@@ -1,5 +1,13 @@
 import { create } from "zustand";
 
+// The backend returns `id` on user objects but the feed/components expect `_id`.
+// Normalize once here so every consumer can use user._id consistently.
+const normalizeUser = (user) => {
+  if (!user) return user;
+  if (user._id) return user;
+  return { ...user, _id: user.id };
+};
+
 const useAuthStore = create((set) => ({
   user: null,
   accessToken: null,
@@ -8,7 +16,7 @@ const useAuthStore = create((set) => ({
 
   setAuth: (user, accessToken) =>
     set({
-      user,
+      user: normalizeUser(user),
       accessToken,
       isAuthenticated: true,
       isInitializing: false,
@@ -21,7 +29,7 @@ const useAuthStore = create((set) => ({
       isInitializing: false,
     }),
 
-  setUser: (user) => set({ user }),
+  setUser: (user) => set({ user: normalizeUser(user) }),
 
   setInitialized: () => set({ isInitializing: false }),
 

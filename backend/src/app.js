@@ -8,6 +8,9 @@ import { notFound, errorHandler } from "./middleware/errorHandler.js";
 import authRoutes from "./routes/auth.routes.js";
 
 import { authenticate } from "./middleware/authenticate.js";
+import userRoutes from "./routes/user.routes.js";
+import postRoutes from "./routes/post.routes.js";
+import commentRoutes from "./routes/comment.routes.js";
 
 const app = express();
 
@@ -40,7 +43,10 @@ app.get("/api/protected", authenticate, (req, res) => {
   });
 });
 
-// Authentication routes will be registered here.
+app.use("/api/users", userRoutes);
+app.use("/api/posts", postRoutes);
+
+app.use("/api/comments", commentRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

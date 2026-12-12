@@ -55,19 +55,32 @@ const userSchema = new mongoose.Schema(
         default: "",
       },
 
-      interests: [
-        {
-          type: String,
-          trim: true,
-        },
-      ],
+      interests: {
+        type: [String],
+        default: [],
+      },
 
-      skills: [
-        {
-          type: String,
-          trim: true,
-        },
-      ],
+      skills: {
+        type: [String],
+        default: [],
+      },
+
+      learningGoals: {
+        type: [String],
+        default: [],
+      },
+
+      location: {
+        type: String,
+        maxlength: 100,
+        default: "",
+      },
+
+      education: {
+        type: String,
+        maxlength: 150,
+        default: "",
+      },
     },
 
     lastLoginAt: {

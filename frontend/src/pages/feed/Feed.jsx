@@ -4,7 +4,6 @@ import {
   Loader2,
   MessageCircle,
   Send,
-  Edit2,
   Trash2,
   X,
 } from 'lucide-react';
@@ -27,6 +26,7 @@ import {
 import useAuthStore from '../../store/authStore';
 import PostComposer from '../../components/posts/PostComposer';
 import PostCard from '../../components/posts/PostCard';
+import CommentThread from '../../components/comments/CommentThread';
 
 // ── Filter tabs ───────────────────────────────────────────────────────────────
 
@@ -267,6 +267,48 @@ export default function Feed() {
     }
   };
 
+  const handleCommentLike = (commentId, result) => {
+    // Update the likes on the comment in commentsByPost
+    setCommentsByPost((current) => {
+      const updated = {};
+      for (const [pid, list] of Object.entries(current)) {
+        updated[pid] = list.map((c) => {
+          if (c._id !== commentId) return c;
+          const currentUserId = user?._id ?? user?.id;
+          const wasLiked = result?.isLiked;
+          const likesArr = Array.isArray(c.likes) ? c.likes : [];
+          const normalised = likesArr.map((l) =>
+            typeof l === 'string' ? l : l?._id?.toString(),
+          ).filter(Boolean);
+          const updatedLikes = wasLiked
+            ? [...new Set([...normalised, String(currentUserId)])]
+            : normalised.filter((id) => id !== String(currentUserId));
+          return {
+            ...c,
+            likes: updatedLikes,
+            likesCount: result?.likesCount ?? updatedLikes.length,
+          };
+        });
+      }
+      return updated;
+    });
+  };
+
+  const handleCommentReply = (commentId) => {
+    // Increment replyCount on the parent comment
+    setCommentsByPost((current) => {
+      const updated = {};
+      for (const [pid, list] of Object.entries(current)) {
+        updated[pid] = list.map((c) =>
+          c._id === commentId
+            ? { ...c, replyCount: (c.replyCount ?? 0) + 1 }
+            : c,
+        );
+      }
+      return updated;
+    });
+  };
+
   const openEditComment = (comment) => {
     setEditingComment(comment);
     setEditCommentContent(comment.content || '');
@@ -473,117 +515,18 @@ export default function Feed() {
                   </div>
                 )}
 
-                {/* Empty comments */}
-                {!commentsLoading[post._id] && commentsByPost[post._id]?.length === 0 && (
-                  <p className="py-4 text-center text-sm text-slate-400">
-                    No comments yet. Start the conversation!
-                  </p>
+                {/* Comments thread */}
+                {!commentsLoading[post._id] && (
+                  <CommentThread
+                    comments={commentsByPost[post._id] || []}
+                    currentUser={user}
+                    postId={post._id}
+                    onCommentLike={handleCommentLike}
+                    onCommentReply={handleCommentReply}
+                    onCommentDelete={handleDeleteComment}
+                    onCommentEdit={openEditComment}
+                  />
                 )}
-
-                {/* Comments list */}
-                {!commentsLoading[post._id] &&
-                  (commentsByPost[post._id] || []).map((comment) => {
-                    const commentAuthorId =
-                      typeof comment.author === 'string' ? comment.author : comment.author?._id;
-
-                    const isMyComment = (() => {
-                      if (!commentAuthorId || !user) return false;
-                      const authorIdStr =
-                        typeof commentAuthorId === 'string'
-                          ? commentAuthorId
-                          : commentAuthorId.toString();
-                      const currentUserId = user._id ?? user.id;
-                      if (!currentUserId) return false;
-                      return authorIdStr === String(currentUserId);
-                    })();
-
-                    return (
-                      <div
-                        key={comment._id}
-                        className="flex gap-3 border-t border-slate-100 py-4 first:border-0"
-                      >
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cyan-100 text-xs font-bold text-cyan-800">
-                          {getInitials(comment.author?.name)}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <div>
-                              <p className="text-sm font-semibold text-slate-800">
-                                {comment.author?.name || 'ConnectMinds Member'}
-                              </p>
-                              <p className="text-xs text-slate-400">
-                                {new Date(comment.createdAt).toLocaleDateString('en-IN', {
-                                  day: 'numeric',
-                                  month: 'short',
-                                  year: 'numeric',
-                                })}
-                              </p>
-                            </div>
-                            {isMyComment && (
-                              <div className="flex items-center gap-1">
-                                <button
-                                  onClick={() => openEditComment(comment)}
-                                  disabled={deletingCommentId === comment._id || updatingComment}
-                                  title="Edit comment"
-                                  className="rounded-lg p-2 text-slate-400 transition hover:bg-blue-50 hover:text-blue-600 disabled:opacity-50"
-                                >
-                                  <Edit2 size={16} />
-                                </button>
-                                <button
-                                  onClick={() => handleDeleteComment(post._id, comment._id)}
-                                  disabled={deletingCommentId === comment._id}
-                                  title="Delete comment"
-                                  className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
-                                >
-                                  {deletingCommentId === comment._id ? (
-                                    <Loader2 size={16} className="animate-spin" />
-                                  ) : (
-                                    <Trash2 size={16} />
-                                  )}
-                                </button>
-                              </div>
-                            )}
-                          </div>
-
-                          {editingComment?._id === comment._id ? (
-                            <form onSubmit={handleUpdateComment} className="mt-2">
-                              <textarea
-                                value={editCommentContent}
-                                onChange={(e) => setEditCommentContent(e.target.value)}
-                                maxLength={1000}
-                                rows={3}
-                                className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                                disabled={updatingComment}
-                                autoFocus
-                              />
-                              <div className="mt-2 flex justify-end gap-2">
-                                <button
-                                  type="button"
-                                  onClick={closeEditComment}
-                                  disabled={updatingComment}
-                                  className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
-                                >
-                                  Cancel
-                                </button>
-                                <button
-                                  type="submit"
-                                  disabled={updatingComment || !editCommentContent.trim()}
-                                  className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-                                >
-                                  {updatingComment ? <Loader2 size={14} className="animate-spin" /> : null}
-                                  Save
-                                </button>
-                              </div>
-                            </form>
-                          ) : (
-                            <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">
-                              {comment.content}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
               </div>
             )}
           </div>
@@ -714,6 +657,62 @@ export default function Feed() {
                 Delete
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Comment Modal */}
+      {editingComment && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          onClick={closeEditComment}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-900">Edit Comment</h2>
+              <button
+                onClick={closeEditComment}
+                disabled={updatingComment}
+                className="rounded-lg p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition disabled:opacity-50"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <form onSubmit={handleUpdateComment} className="mt-4 space-y-4">
+              <textarea
+                value={editCommentContent}
+                onChange={(e) => setEditCommentContent(e.target.value)}
+                maxLength={1000}
+                rows={4}
+                className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                disabled={updatingComment}
+                autoFocus
+              />
+              <p className="text-right text-xs text-slate-400">{editCommentContent.length}/1000</p>
+              <div className="flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={closeEditComment}
+                  disabled={updatingComment}
+                  className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={updatingComment || !editCommentContent.trim()}
+                  className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {updatingComment ? <Loader2 size={17} className="animate-spin" /> : null}
+                  Save Changes
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

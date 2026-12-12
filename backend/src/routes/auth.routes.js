@@ -14,7 +14,14 @@ import {
   loginSchema,
 } from "../validators/auth.validator.js";
 
-import { login, refresh, logout } from "../controllers/auth.controller.js";
+import {
+  login,
+  refresh,
+  logout,
+  getMe,
+} from "../controllers/auth.controller.js";
+
+import { authenticate } from "../middleware/authenticate.js";
 
 import {
   forgotPassword,
@@ -94,6 +101,7 @@ router.post(
 router.post("/login", loginLimiter, validate(loginSchema), login);
 
 router.post("/refresh", refresh);
+router.get("/me", authenticate, getMe);
 
 router.post("/logout", logout);
 

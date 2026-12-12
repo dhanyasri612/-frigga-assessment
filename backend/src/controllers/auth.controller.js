@@ -2,6 +2,7 @@ import { registerUser } from "../services/auth.service.js";
 import asyncHandler from "../utils/asyncHandler.js";
 import { verifyUserEmail } from "../services/auth.service.js";
 import { resendVerificationOTP } from "../services/auth.service.js";
+import User from "../models/User.js";
 
 import {
   loginUser,
@@ -114,6 +115,35 @@ export const resetPassword = asyncHandler(async (req, res) => {
       user: {
         id: result.id,
         email: result.email,
+      },
+    },
+  });
+});
+
+export const getMe = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.user.id).select(
+    "name email role isEmailVerified accountStatus profile createdAt",
+  );
+
+  if (!user || user.accountStatus !== "active") {
+    return res.status(401).json({
+      success: false,
+      message: "User account is unavailable.",
+    });
+  }
+
+  res.status(200).json({
+    success: true,
+    message: "User profile retrieved successfully.",
+    data: {
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        isEmailVerified: user.isEmailVerified,
+        profile: user.profile,
+        createdAt: user.createdAt,
       },
     },
   });

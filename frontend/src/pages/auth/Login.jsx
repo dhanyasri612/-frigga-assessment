@@ -1,17 +1,53 @@
 import { useState } from "react";
 import { Eye, EyeOff, ArrowRight, Mail, Lock } from "lucide-react";
 import { Link } from "react-router-dom";
-
+import { loginUser } from "../../services/authService";
+import toast from "react-hot-toast";
+import { useNavigate } from "react-router-dom";
+import useAuthStore from "../../store/authStore";
 
 function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const navigate = useNavigate();
+  const setAuth = useAuthStore((state) => state.setAuth);
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
-    console.log("Login form submitted:", { email });
-    // Backend authentication integration comes next.
+
+    if (!email.trim() || !password) {
+      toast.error("Please enter your email and password.");
+      return;
+    }
+
+    try {
+      setLoading(true);
+
+      const response = await loginUser({
+        email: email.trim(),
+        password,
+      });
+
+      if (response.success) {
+        const { user, accessToken } = response.data;
+
+        setAuth(user, accessToken);
+
+        toast.success(`Welcome back, ${user.name}!`);
+
+        navigate("/feed");
+      }
+    } catch (error) {
+      const message =
+        error.response?.data?.message ||
+        "Login failed. Please check your credentials.";
+
+      toast.error(message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -166,10 +202,10 @@ function Login() {
 
             <button
               type="submit"
-              className="flex h-13 w-full items-center justify-center gap-2 rounded-xl bg-[#386BFF] px-5 text-sm font-semibold text-white shadow-lg shadow-blue-500/20 transition hover:-translate-y-0.5 hover:bg-blue-700"
+              disabled={loading}
+              className="w-full rounded-xl bg-[#386BFF] px-5 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Sign in
-              <ArrowRight size={18} />
+              {loading ? "Signing in..." : "Sign In"}
             </button>
           </form>
 

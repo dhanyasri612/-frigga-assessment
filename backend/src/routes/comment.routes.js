@@ -8,6 +8,9 @@ import {
   getPostCommentsController,
   deleteCommentController,
   updateCommentController,
+  replyToCommentController,
+  getRepliesController,
+  toggleCommentLikeController,
 } from "../controllers/comment.controller.js";
 
 import { createCommentSchema, updateCommentSchema } from "../validators/comment.validator.js";
@@ -19,6 +22,12 @@ router.use(authenticate);
 router.post("/:postId", validate(createCommentSchema), createCommentController);
 
 router.get("/:postId", getPostCommentsController);
+
+router.post("/:postId/reply/:commentId", validate(createCommentSchema), replyToCommentController);
+
+router.get("/:commentId/replies", getRepliesController);
+
+router.patch("/:commentId/like", toggleCommentLikeController);
 
 router.delete("/:commentId", deleteCommentController);
 

@@ -11,6 +11,7 @@ import { authenticate } from "./middleware/authenticate.js";
 import userRoutes from "./routes/user.routes.js";
 import postRoutes from "./routes/post.routes.js";
 import commentRoutes from "./routes/comment.routes.js";
+import followRoutes from "./routes/follow.routes.js";
 
 const app = express();
 
@@ -45,8 +46,8 @@ app.get("/api/protected", authenticate, (req, res) => {
 
 app.use("/api/users", userRoutes);
 app.use("/api/posts", postRoutes);
-
 app.use("/api/comments", commentRoutes);
+app.use("/api/users", followRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

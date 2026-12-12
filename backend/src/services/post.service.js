@@ -5,9 +5,11 @@ import mongoose from "mongoose";
 export const createPost = async (userId, postData) => {
   const post = await Post.create({
     author: userId,
-    content: postData.content,
+    content: postData.content || "",
     tags: [...new Set(postData.tags || [])],
     visibility: postData.visibility || "public",
+    postType: postData.postType || "thought",
+    typeData: postData.typeData || {},
   });
 
   await post.populate({
@@ -19,13 +21,24 @@ export const createPost = async (userId, postData) => {
 };
 
 
-export const getFeedPosts = async (userId, page = 1, limit = 10) => {
+export const getFeedPosts = async (userId, page = 1, limit = 10, postType, search) => {
   const skip = (page - 1) * limit;
 
   const filter = {
     status: "active",
     $or: [{ visibility: "public" }, { author: userId }],
   };
+
+  if (postType) {
+    filter.postType = postType;
+  }
+
+  if (search) {
+    const regex = { $regex: search, $options: "i" };
+    filter.$and = [
+      { $or: [{ content: regex }, { tags: regex }] },
+    ];
+  }
 
   const [posts, totalPosts] = await Promise.all([
     Post.find(filter)
@@ -181,5 +194,93 @@ export const togglePostLike = async (postId, userId) => {
     postId: updatedPost._id,
     isLiked: !alreadyLiked,
     likesCount: updatedPost.likes.length,
+  };
+};
+
+
+export const toggleSavePost = async (postId, userId) => {
+  if (!mongoose.Types.ObjectId.isValid(postId)) {
+    const error = new Error("Invalid post ID.");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const post = await Post.findOne({
+    _id: postId,
+    status: "active",
+  }).select("saved");
+
+  if (!post) {
+    const error = new Error("Post not found.");
+    error.statusCode = 404;
+    throw error;
+  }
+
+  const userObjectId = new mongoose.Types.ObjectId(userId);
+  const alreadySaved = post.saved.some(
+    (id) => id.toString() === userId.toString(),
+  );
+
+  let updatedPost;
+
+  if (alreadySaved) {
+    updatedPost = await Post.findOneAndUpdate(
+      { _id: postId, status: "active" },
+      { $pull: { saved: userObjectId } },
+      { new: true, select: "saved" },
+    );
+  } else {
+    updatedPost = await Post.findOneAndUpdate(
+      { _id: postId, status: "active" },
+      { $addToSet: { saved: userObjectId } },
+      { new: true, select: "saved" },
+    );
+  }
+
+  if (!updatedPost) {
+    const error = new Error("Post not found.");
+    error.statusCode = 404;
+    throw error;
+  }
+
+  return {
+    postId: updatedPost._id,
+    isSaved: !alreadySaved,
+    savedCount: updatedPost.saved.length,
+  };
+};
+
+
+export const getSavedPosts = async (userId, page = 1, limit = 10) => {
+  const skip = (page - 1) * limit;
+
+  const filter = {
+    status: "active",
+    saved: userId,
+  };
+
+  const [posts, totalPosts] = await Promise.all([
+    Post.find(filter)
+      .populate({
+        path: "author",
+        select: "name profile.avatar profile.bio",
+      })
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+
+    Post.countDocuments(filter),
+  ]);
+
+  return {
+    posts,
+    pagination: {
+      currentPage: page,
+      totalPages: Math.ceil(totalPosts / limit),
+      totalPosts,
+      hasNextPage: page * limit < totalPosts,
+      hasPreviousPage: page > 1,
+    },
   };
 };

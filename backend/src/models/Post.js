@@ -11,9 +11,10 @@ const postSchema = new mongoose.Schema(
 
     content: {
       type: String,
-      required: [true, "Post content is required."],
+      required: false,
       trim: true,
       maxlength: [2000, "Post cannot exceed 2000 characters."],
+      default: "",
     },
 
     tags: {
@@ -51,6 +52,25 @@ const postSchema = new mongoose.Schema(
       default: "active",
       index: true,
     },
+
+    postType: {
+      type: String,
+      enum: ["thought", "note", "quiz", "project", "tutorial", "motivation"],
+      default: "thought",
+      index: true,
+    },
+
+    typeData: {
+      type: mongoose.Schema.Types.Mixed,
+      default: {},
+    },
+
+    saved: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+      },
+    ],
   },
   {
     timestamps: true,
@@ -59,6 +79,8 @@ const postSchema = new mongoose.Schema(
 
 postSchema.index({ createdAt: -1 });
 postSchema.index({ author: 1, createdAt: -1 });
+postSchema.index({ postType: 1, createdAt: -1 });
+postSchema.index({ saved: 1 });
 
 const Post = mongoose.model("Post", postSchema);
 

@@ -6,6 +6,26 @@
 .env.*
 !.env.example
 
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# macOS
+.DS_Store
+**/.DS_Store
+
+# Build outputs
+dist/
+coverage/
+
+# Temporary archives
+*.zip
+
 # ==================================
 # Node.js dependencies
 # ==================================

@@ -29,3 +29,18 @@ export const updateComment = async (commentId, content) => {
 
   return response.data;
 };
+
+export const replyToComment = async (postId, commentId, content) => {
+  const response = await api.post(`/comments/${postId}/reply/${commentId}`, { content });
+  return response.data;
+};
+
+export const getCommentReplies = async (commentId, page = 1, limit = 10) => {
+  const response = await api.get(`/comments/${commentId}/replies`, { params: { page, limit } });
+  return response.data;
+};
+
+export const toggleCommentLike = async (commentId) => {
+  const response = await api.patch(`/comments/${commentId}/like`);
+  return response.data;
+};

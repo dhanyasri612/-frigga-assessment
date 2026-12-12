@@ -10,6 +10,7 @@ import {
   Loader2,
   Plus,
   Trash2,
+  PenLine,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { createPost } from '../../services/postService';
@@ -17,376 +18,202 @@ import { createPost } from '../../services/postService';
 // ── Post type config ────────────────────────────────────────────────────────
 
 const POST_TYPES = [
-  { id: 'thought',    label: 'Thought',    Icon: Lightbulb, color: 'blue'    },
-  { id: 'note',       label: 'Note',       Icon: FileText,  color: 'emerald' },
-  { id: 'quiz',       label: 'Quiz',       Icon: HelpCircle,color: 'violet'  },
-  { id: 'project',    label: 'Project',    Icon: Code2,     color: 'orange'  },
-  { id: 'tutorial',   label: 'Tutorial',   Icon: BookOpen,  color: 'cyan'    },
-  { id: 'motivation', label: 'Motivation', Icon: Zap,       color: 'rose'    },
+  { id: 'thought',    label: 'Thought',    Icon: Lightbulb,   color: 'blue'    },
+  { id: 'note',       label: 'Note',       Icon: FileText,    color: 'emerald' },
+  { id: 'quiz',       label: 'Quiz',       Icon: HelpCircle,  color: 'violet'  },
+  { id: 'project',    label: 'Project',    Icon: Code2,       color: 'orange'  },
+  { id: 'tutorial',   label: 'Tutorial',   Icon: BookOpen,    color: 'cyan'    },
+  { id: 'motivation', label: 'Motivation', Icon: Zap,         color: 'rose'    },
 ];
 
-const TAB_STYLES = {
-  blue:    { active: 'bg-blue-600 text-white',    inactive: 'text-blue-600 hover:bg-blue-50',    icon: 'text-blue-500'    },
-  emerald: { active: 'bg-emerald-600 text-white', inactive: 'text-emerald-600 hover:bg-emerald-50', icon: 'text-emerald-500' },
-  violet:  { active: 'bg-violet-600 text-white',  inactive: 'text-violet-600 hover:bg-violet-50', icon: 'text-violet-500'  },
-  orange:  { active: 'bg-orange-500 text-white',  inactive: 'text-orange-500 hover:bg-orange-50', icon: 'text-orange-400'  },
-  cyan:    { active: 'bg-cyan-500 text-white',    inactive: 'text-cyan-600 hover:bg-cyan-50',    icon: 'text-cyan-500'    },
-  rose:    { active: 'bg-rose-600 text-white',    inactive: 'text-rose-600 hover:bg-rose-50',    icon: 'text-rose-500'    },
+// Active tab accent per type
+const TYPE_STYLES = {
+  blue:    { ring: 'ring-blue-200',    activeBg: 'bg-blue-600',    activeText: 'text-white', chip: 'bg-blue-50 text-blue-700 border-blue-200',    focusInput: 'focus:border-blue-400 focus:ring-blue-100'    },
+  emerald: { ring: 'ring-emerald-200', activeBg: 'bg-emerald-600', activeText: 'text-white', chip: 'bg-emerald-50 text-emerald-700 border-emerald-200', focusInput: 'focus:border-emerald-400 focus:ring-emerald-100' },
+  violet:  { ring: 'ring-violet-200',  activeBg: 'bg-violet-600',  activeText: 'text-white', chip: 'bg-violet-50 text-violet-700 border-violet-200',  focusInput: 'focus:border-violet-400 focus:ring-violet-100'  },
+  orange:  { ring: 'ring-orange-200',  activeBg: 'bg-orange-500',  activeText: 'text-white', chip: 'bg-orange-50 text-orange-600 border-orange-200',  focusInput: 'focus:border-orange-400 focus:ring-orange-100'  },
+  cyan:    { ring: 'ring-cyan-200',    activeBg: 'bg-cyan-600',    activeText: 'text-white', chip: 'bg-cyan-50 text-cyan-700 border-cyan-200',       focusInput: 'focus:border-cyan-400 focus:ring-cyan-100'      },
+  rose:    { ring: 'ring-rose-200',    activeBg: 'bg-rose-600',    activeText: 'text-white', chip: 'bg-rose-50 text-rose-700 border-rose-200',       focusInput: 'focus:border-rose-400 focus:ring-rose-100'      },
 };
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
 function parseTags(raw) {
-  return [
-    ...new Set(
-      raw
-        .split(',')
-        .map((t) => t.trim().replace(/^#/, ''))
-        .filter(Boolean),
-    ),
-  ];
+  return [...new Set(raw.split(',').map((t) => t.trim().replace(/^#/, '')).filter(Boolean))];
 }
 
 function emptyQuestion() {
   return { text: '', options: ['', '', '', ''], correctIndex: 0, explanation: '' };
 }
 
+function FieldInput({ value, onChange, placeholder, maxLength, type = 'text', accentClass = '' }) {
+  return (
+    <input
+      type={type}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={placeholder}
+      maxLength={maxLength}
+      className={`w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-[#101B35] outline-none transition focus:bg-white focus:ring-2 ${accentClass}`}
+    />
+  );
+}
+
+function FieldTextarea({ value, onChange, placeholder, maxLength, rows = 4, monospace = false, accentClass = '' }) {
+  return (
+    <div>
+      <textarea
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        maxLength={maxLength}
+        rows={rows}
+        className={`w-full resize-none rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:ring-2 ${
+          monospace
+            ? 'bg-[#0d1117] text-green-400 font-mono focus:border-cyan-400'
+            : 'bg-slate-50 text-[#101B35] focus:bg-white'
+        } ${accentClass}`}
+      />
+      {maxLength && (
+        <p className="mt-1 text-right text-xs text-slate-400">{value.length}/{maxLength}</p>
+      )}
+    </div>
+  );
+}
+
 // ── Sub-forms ────────────────────────────────────────────────────────────────
 
-function ThoughtForm({ data, onChange }) {
+function ThoughtForm({ data, onChange, s }) {
   return (
-    <div className="space-y-4">
-      <div>
-        <textarea
-          value={data.content}
-          onChange={(e) => onChange({ ...data, content: e.target.value })}
-          placeholder="What's on your mind?"
-          maxLength={2000}
-          rows={5}
-          className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-800 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-        />
-        <p className="mt-1 text-right text-xs text-slate-400">{data.content.length}/2000</p>
-      </div>
-      <input
-        value={data.tags}
-        onChange={(e) => onChange({ ...data, tags: e.target.value })}
-        placeholder="Tags (comma-separated): React, AI, JavaScript"
-        className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-400"
-      />
+    <div className="space-y-3">
+      <FieldTextarea value={data.content} onChange={(v) => onChange({ ...data, content: v })} placeholder="What's on your mind? Share an idea, insight, or question…" maxLength={2000} rows={5} accentClass={s.focusInput} />
+      <FieldInput value={data.tags} onChange={(v) => onChange({ ...data, tags: v })} placeholder="Tags: React, AI, JavaScript (comma-separated)" accentClass={s.focusInput} />
     </div>
   );
 }
 
-function NoteForm({ data, onChange }) {
+function NoteForm({ data, onChange, s }) {
   return (
-    <div className="space-y-4">
-      <input
-        value={data.title}
-        onChange={(e) => onChange({ ...data, title: e.target.value })}
-        placeholder="Note title"
-        maxLength={100}
-        className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-emerald-400"
-      />
-      <div>
-        <textarea
-          value={data.content}
-          onChange={(e) => onChange({ ...data, content: e.target.value })}
-          placeholder="Description / note body"
-          maxLength={2000}
-          rows={5}
-          className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
-        />
-        <p className="mt-1 text-right text-xs text-slate-400">{data.content.length}/2000</p>
-      </div>
-      <input
-        value={data.subject}
-        onChange={(e) => onChange({ ...data, subject: e.target.value })}
-        placeholder="Subject (e.g. Data Structures)"
-        maxLength={50}
-        className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-emerald-400"
-      />
-      <input
-        value={data.tags}
-        onChange={(e) => onChange({ ...data, tags: e.target.value })}
-        placeholder="Tags (comma-separated)"
-        className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-emerald-400"
-      />
+    <div className="space-y-3">
+      <FieldInput value={data.title} onChange={(v) => onChange({ ...data, title: v })} placeholder="Note title" maxLength={100} accentClass={s.focusInput} />
+      <FieldTextarea value={data.content} onChange={(v) => onChange({ ...data, content: v })} placeholder="Note body or description…" maxLength={2000} rows={5} accentClass={s.focusInput} />
+      <FieldInput value={data.subject} onChange={(v) => onChange({ ...data, subject: v })} placeholder="Subject (e.g. Data Structures, Machine Learning)" maxLength={50} accentClass={s.focusInput} />
+      <FieldInput value={data.tags} onChange={(v) => onChange({ ...data, tags: v })} placeholder="Tags (comma-separated)" accentClass={s.focusInput} />
     </div>
   );
 }
 
-function QuizForm({ data, onChange }) {
+function QuizForm({ data, onChange, s }) {
   const updateQuestion = (idx, field, value) => {
-    const updated = data.questions.map((q, i) =>
-      i === idx ? { ...q, [field]: value } : q,
-    );
-    onChange({ ...data, questions: updated });
+    onChange({ ...data, questions: data.questions.map((q, i) => i === idx ? { ...q, [field]: value } : q) });
   };
-
   const updateOption = (qIdx, oIdx, value) => {
-    const updated = data.questions.map((q, i) => {
-      if (i !== qIdx) return q;
-      const opts = [...q.options];
-      opts[oIdx] = value;
-      return { ...q, options: opts };
+    onChange({
+      ...data,
+      questions: data.questions.map((q, i) => {
+        if (i !== qIdx) return q;
+        const opts = [...q.options]; opts[oIdx] = value; return { ...q, options: opts };
+      }),
     });
-    onChange({ ...data, questions: updated });
-  };
-
-  const addQuestion = () => {
-    onChange({ ...data, questions: [...data.questions, emptyQuestion()] });
-  };
-
-  const removeQuestion = (idx) => {
-    onChange({ ...data, questions: data.questions.filter((_, i) => i !== idx) });
   };
 
   return (
-    <div className="space-y-4">
-      <input
-        value={data.title}
-        onChange={(e) => onChange({ ...data, title: e.target.value })}
-        placeholder="Quiz title"
-        maxLength={100}
-        className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-violet-400"
-      />
-      <div>
-        <textarea
-          value={data.content}
-          onChange={(e) => onChange({ ...data, content: e.target.value })}
-          placeholder="Quiz description"
-          maxLength={500}
-          rows={3}
-          className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
-        />
-        <p className="mt-1 text-right text-xs text-slate-400">{data.content.length}/500</p>
+    <div className="space-y-3">
+      <FieldInput value={data.title} onChange={(v) => onChange({ ...data, title: v })} placeholder="Quiz title" maxLength={100} accentClass={s.focusInput} />
+      <FieldTextarea value={data.content} onChange={(v) => onChange({ ...data, content: v })} placeholder="Quiz description" maxLength={500} rows={3} accentClass={s.focusInput} />
+
+      <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
+        {data.questions.map((q, qIdx) => (
+          <div key={qIdx} className="rounded-xl border border-slate-200 p-4 space-y-3 bg-slate-50/50">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-500 uppercase tracking-wide">Question {qIdx + 1}</span>
+              <button type="button" onClick={() => onChange({ ...data, questions: data.questions.filter((_, i) => i !== qIdx) })}
+                className="rounded-lg p-1 text-slate-400 hover:text-rose-500 hover:bg-rose-50 transition">
+                <Trash2 size={13} />
+              </button>
+            </div>
+            <input value={q.text} onChange={(e) => updateQuestion(qIdx, 'text', e.target.value)} placeholder="Question text"
+              className={`w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none transition focus:ring-2 ${s.focusInput}`} />
+            <div className="grid grid-cols-2 gap-2">
+              {q.options.map((opt, oIdx) => (
+                <div key={oIdx} className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-slate-400 w-4 shrink-0">{String.fromCharCode(65 + oIdx)}</span>
+                  <input value={opt} onChange={(e) => updateOption(qIdx, oIdx, e.target.value)} placeholder={`Option ${String.fromCharCode(65 + oIdx)}`}
+                    className={`flex-1 min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm outline-none transition focus:ring-2 ${s.focusInput}`} />
+                </div>
+              ))}
+            </div>
+            <div className="flex items-center gap-3">
+              <label className="text-xs font-medium text-slate-600 shrink-0">Correct:</label>
+              <select value={q.correctIndex} onChange={(e) => updateQuestion(qIdx, 'correctIndex', Number(e.target.value))}
+                className={`rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm outline-none transition focus:ring-2 ${s.focusInput}`}>
+                {['A','B','C','D'].map((l,i) => <option key={i} value={i}>{l}</option>)}
+              </select>
+            </div>
+            <input value={q.explanation} onChange={(e) => updateQuestion(qIdx, 'explanation', e.target.value)} placeholder="Explanation (optional)"
+              className={`w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none transition focus:ring-2 ${s.focusInput}`} />
+          </div>
+        ))}
       </div>
 
-      {data.questions.map((q, qIdx) => (
-        <div key={qIdx} className="rounded-xl border border-slate-200 p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
-              Question {qIdx + 1}
-            </span>
-            <button
-              type="button"
-              onClick={() => removeQuestion(qIdx)}
-              className="rounded-lg p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
-            >
-              <Trash2 size={15} />
-            </button>
-          </div>
-          <input
-            value={q.text}
-            onChange={(e) => updateQuestion(qIdx, 'text', e.target.value)}
-            placeholder="Question text"
-            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-violet-400"
-          />
-          <div className="grid grid-cols-2 gap-2">
-            {q.options.map((opt, oIdx) => (
-              <div key={oIdx} className="flex items-center gap-2">
-                <span className="text-xs font-bold text-slate-400">
-                  {String.fromCharCode(65 + oIdx)}
-                </span>
-                <input
-                  value={opt}
-                  onChange={(e) => updateOption(qIdx, oIdx, e.target.value)}
-                  placeholder={`Option ${String.fromCharCode(65 + oIdx)}`}
-                  className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm outline-none focus:border-violet-400"
-                />
-              </div>
-            ))}
-          </div>
-          <div className="flex items-center gap-4">
-            <label className="text-xs font-medium text-slate-600">Correct answer:</label>
-            <select
-              value={q.correctIndex}
-              onChange={(e) => updateQuestion(qIdx, 'correctIndex', Number(e.target.value))}
-              className="rounded-lg border border-slate-200 px-2 py-1.5 text-sm outline-none focus:border-violet-400"
-            >
-              {['A', 'B', 'C', 'D'].map((l, i) => (
-                <option key={i} value={i}>{l}</option>
-              ))}
-            </select>
-          </div>
-          <textarea
-            value={q.explanation}
-            onChange={(e) => updateQuestion(qIdx, 'explanation', e.target.value)}
-            placeholder="Explanation (optional)"
-            rows={2}
-            className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-violet-400"
-          />
-        </div>
-      ))}
-
-      <button
-        type="button"
-        onClick={addQuestion}
-        className="flex items-center gap-2 rounded-xl border border-dashed border-violet-300 px-4 py-2.5 text-sm font-medium text-violet-600 hover:bg-violet-50 transition w-full justify-center"
-      >
-        <Plus size={16} />
-        Add Question
+      <button type="button" onClick={() => onChange({ ...data, questions: [...data.questions, emptyQuestion()] })}
+        className="flex items-center justify-center gap-2 w-full rounded-xl border border-dashed border-violet-300 py-2.5 text-sm font-medium text-violet-600 hover:bg-violet-50 transition">
+        <Plus size={15} /> Add Question
       </button>
 
       <div className="flex items-center gap-3">
-        <label className="text-sm font-medium text-slate-700">Difficulty:</label>
-        <select
-          value={data.difficulty}
-          onChange={(e) => onChange({ ...data, difficulty: e.target.value })}
-          className="rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-violet-400"
-        >
+        <label className="text-sm font-medium text-slate-600 shrink-0">Difficulty:</label>
+        <select value={data.difficulty} onChange={(e) => onChange({ ...data, difficulty: e.target.value })}
+          className={`rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none transition focus:ring-2 ${s.focusInput}`}>
           <option value="easy">Easy</option>
           <option value="medium">Medium</option>
           <option value="hard">Hard</option>
         </select>
       </div>
-
-      <input
-        value={data.tags}
-        onChange={(e) => onChange({ ...data, tags: e.target.value })}
-        placeholder="Tags (comma-separated)"
-        className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-violet-400"
-      />
+      <FieldInput value={data.tags} onChange={(v) => onChange({ ...data, tags: v })} placeholder="Tags (comma-separated)" accentClass={s.focusInput} />
     </div>
   );
 }
 
-function ProjectForm({ data, onChange }) {
+function ProjectForm({ data, onChange, s }) {
   return (
-    <div className="space-y-4">
-      <input
-        value={data.title}
-        onChange={(e) => onChange({ ...data, title: e.target.value })}
-        placeholder="Project title"
-        maxLength={100}
-        className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-orange-400"
-      />
-      <div>
-        <textarea
-          value={data.content}
-          onChange={(e) => onChange({ ...data, content: e.target.value })}
-          placeholder="Project description"
-          maxLength={1000}
-          rows={4}
-          className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
-        />
-        <p className="mt-1 text-right text-xs text-slate-400">{data.content.length}/1000</p>
-      </div>
-      <input
-        value={data.techStack}
-        onChange={(e) => onChange({ ...data, techStack: e.target.value })}
-        placeholder="Tech stack (comma-separated): React, Node.js, MongoDB"
-        className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-orange-400"
-      />
-      <input
-        value={data.githubUrl}
-        onChange={(e) => onChange({ ...data, githubUrl: e.target.value })}
-        placeholder="GitHub URL (optional)"
-        type="url"
-        className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-orange-400"
-      />
-      <input
-        value={data.liveUrl}
-        onChange={(e) => onChange({ ...data, liveUrl: e.target.value })}
-        placeholder="Live demo URL (optional)"
-        type="url"
-        className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-orange-400"
-      />
-      <div>
-        <textarea
-          value={data.learningOutcomes}
-          onChange={(e) => onChange({ ...data, learningOutcomes: e.target.value })}
-          placeholder="What did you learn from this project?"
-          maxLength={500}
-          rows={3}
-          className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
-        />
-        <p className="mt-1 text-right text-xs text-slate-400">{data.learningOutcomes.length}/500</p>
-      </div>
-      <input
-        value={data.tags}
-        onChange={(e) => onChange({ ...data, tags: e.target.value })}
-        placeholder="Tags (comma-separated)"
-        className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-orange-400"
-      />
+    <div className="space-y-3">
+      <FieldInput value={data.title} onChange={(v) => onChange({ ...data, title: v })} placeholder="Project title" maxLength={100} accentClass={s.focusInput} />
+      <FieldTextarea value={data.content} onChange={(v) => onChange({ ...data, content: v })} placeholder="Project description — what does it do? what problem does it solve?" maxLength={1000} rows={4} accentClass={s.focusInput} />
+      <FieldInput value={data.techStack} onChange={(v) => onChange({ ...data, techStack: v })} placeholder="Tech stack: React, Node.js, MongoDB (comma-separated)" accentClass={s.focusInput} />
+      <FieldInput value={data.githubUrl} onChange={(v) => onChange({ ...data, githubUrl: v })} placeholder="GitHub URL (optional)" type="url" accentClass={s.focusInput} />
+      <FieldInput value={data.liveUrl} onChange={(v) => onChange({ ...data, liveUrl: v })} placeholder="Live demo URL (optional)" type="url" accentClass={s.focusInput} />
+      <FieldTextarea value={data.learningOutcomes} onChange={(v) => onChange({ ...data, learningOutcomes: v })} placeholder="What did you learn building this?" maxLength={500} rows={3} accentClass={s.focusInput} />
+      <FieldInput value={data.tags} onChange={(v) => onChange({ ...data, tags: v })} placeholder="Tags (comma-separated)" accentClass={s.focusInput} />
     </div>
   );
 }
 
-function TutorialForm({ data, onChange }) {
+function TutorialForm({ data, onChange, s }) {
   return (
-    <div className="space-y-4">
-      <input
-        value={data.title}
-        onChange={(e) => onChange({ ...data, title: e.target.value })}
-        placeholder="Tutorial title"
-        maxLength={100}
-        className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-cyan-400"
-      />
+    <div className="space-y-3">
+      <FieldInput value={data.title} onChange={(v) => onChange({ ...data, title: v })} placeholder="Tutorial title" maxLength={100} accentClass={s.focusInput} />
+      <FieldTextarea value={data.content} onChange={(v) => onChange({ ...data, content: v })} placeholder="Tutorial content — explain step by step…" maxLength={3000} rows={6} accentClass={s.focusInput} />
       <div>
-        <textarea
-          value={data.content}
-          onChange={(e) => onChange({ ...data, content: e.target.value })}
-          placeholder="Tutorial content"
-          maxLength={3000}
-          rows={6}
-          className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-100"
-        />
-        <p className="mt-1 text-right text-xs text-slate-400">{data.content.length}/3000</p>
+        <label className="block text-xs font-semibold text-slate-500 mb-1.5 uppercase tracking-wide">Code snippet (optional)</label>
+        <FieldTextarea value={data.codeSnippet} onChange={(v) => onChange({ ...data, codeSnippet: v })} placeholder="// paste your code here" maxLength={2000} rows={5} monospace accentClass={s.focusInput} />
       </div>
-      <div>
-        <label className="block text-xs font-medium text-slate-600 mb-1">Code snippet (optional)</label>
-        <textarea
-          value={data.codeSnippet}
-          onChange={(e) => onChange({ ...data, codeSnippet: e.target.value })}
-          placeholder="Paste your code here..."
-          maxLength={2000}
-          rows={5}
-          className="w-full resize-none rounded-xl border border-slate-200 bg-slate-900 p-4 text-sm text-green-400 font-mono outline-none focus:border-cyan-400"
-        />
-        <p className="mt-1 text-right text-xs text-slate-400">{data.codeSnippet.length}/2000</p>
-      </div>
-      <input
-        value={data.resourceLinks}
-        onChange={(e) => onChange({ ...data, resourceLinks: e.target.value })}
-        placeholder="Resource links (comma-separated URLs)"
-        className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-cyan-400"
-      />
-      <input
-        value={data.tags}
-        onChange={(e) => onChange({ ...data, tags: e.target.value })}
-        placeholder="Tags (comma-separated)"
-        className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-cyan-400"
-      />
+      <FieldInput value={data.resourceLinks} onChange={(v) => onChange({ ...data, resourceLinks: v })} placeholder="Resource links (comma-separated URLs)" accentClass={s.focusInput} />
+      <FieldInput value={data.tags} onChange={(v) => onChange({ ...data, tags: v })} placeholder="Tags (comma-separated)" accentClass={s.focusInput} />
     </div>
   );
 }
 
-function MotivationForm({ data, onChange }) {
+function MotivationForm({ data, onChange, s }) {
   return (
-    <div className="space-y-4">
-      <div>
-        <textarea
-          value={data.content}
-          onChange={(e) => onChange({ ...data, content: e.target.value })}
-          placeholder="Share something inspiring..."
-          maxLength={500}
-          rows={4}
-          className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm outline-none focus:border-rose-400 focus:ring-2 focus:ring-rose-100"
-        />
-        <p className="mt-1 text-right text-xs text-slate-400">{data.content.length}/500</p>
-      </div>
-      <input
-        value={data.tags}
-        onChange={(e) => onChange({ ...data, tags: e.target.value })}
-        placeholder="Tags (comma-separated)"
-        className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-rose-400"
-      />
+    <div className="space-y-3">
+      <FieldTextarea value={data.content} onChange={(v) => onChange({ ...data, content: v })} placeholder="Share something inspiring — a quote, lesson learned, or personal win…" maxLength={500} rows={5} accentClass={s.focusInput} />
+      <FieldInput value={data.tags} onChange={(v) => onChange({ ...data, tags: v })} placeholder="Tags (comma-separated)" accentClass={s.focusInput} />
     </div>
   );
 }
 
-// ── Initial state per type ───────────────────────────────────────────────────
+// ── Initial state ────────────────────────────────────────────────────────────
 
 function initialData(typeId) {
   switch (typeId) {
@@ -409,16 +236,8 @@ function buildPayload(typeId, data) {
   switch (typeId) {
     case 'thought':
       return { content, tags, visibility: 'public', postType: 'thought', typeData: {} };
-
     case 'note':
-      return {
-        content,
-        tags,
-        visibility: 'public',
-        postType: 'note',
-        typeData: { title: data.title.trim(), subject: data.subject.trim() },
-      };
-
+      return { content, tags, visibility: 'public', postType: 'note', typeData: { title: data.title.trim(), subject: data.subject.trim() } };
     case 'quiz': {
       const questions = data.questions.map((q) => ({
         text: q.text.trim(),
@@ -426,56 +245,18 @@ function buildPayload(typeId, data) {
         correctIndex: q.correctIndex,
         explanation: q.explanation.trim(),
       }));
-      return {
-        content,
-        tags,
-        visibility: 'public',
-        postType: 'quiz',
-        typeData: { title: data.title.trim(), difficulty: data.difficulty, questions },
-      };
+      return { content, tags, visibility: 'public', postType: 'quiz', typeData: { title: data.title.trim(), difficulty: data.difficulty, questions } };
     }
-
     case 'project': {
-      const techStack = data.techStack
-        .split(',')
-        .map((t) => t.trim())
-        .filter(Boolean);
-      return {
-        content,
-        tags,
-        visibility: 'public',
-        postType: 'project',
-        typeData: {
-          title: data.title.trim(),
-          techStack,
-          githubUrl: data.githubUrl.trim(),
-          liveUrl: data.liveUrl.trim(),
-          learningOutcomes: data.learningOutcomes.trim(),
-        },
-      };
+      const techStack = data.techStack.split(',').map((t) => t.trim()).filter(Boolean);
+      return { content, tags, visibility: 'public', postType: 'project', typeData: { title: data.title.trim(), techStack, githubUrl: data.githubUrl.trim(), liveUrl: data.liveUrl.trim(), learningOutcomes: data.learningOutcomes.trim() } };
     }
-
     case 'tutorial': {
-      const resourceLinks = data.resourceLinks
-        .split(',')
-        .map((l) => l.trim())
-        .filter(Boolean);
-      return {
-        content,
-        tags,
-        visibility: 'public',
-        postType: 'tutorial',
-        typeData: {
-          title: data.title.trim(),
-          codeSnippet: data.codeSnippet.trim(),
-          resourceLinks,
-        },
-      };
+      const resourceLinks = data.resourceLinks.split(',').map((l) => l.trim()).filter(Boolean);
+      return { content, tags, visibility: 'public', postType: 'tutorial', typeData: { title: data.title.trim(), codeSnippet: data.codeSnippet.trim(), resourceLinks } };
     }
-
     case 'motivation':
       return { content, tags, visibility: 'public', postType: 'motivation', typeData: {} };
-
     default:
       return { content, tags, visibility: 'public', postType: typeId, typeData: {} };
   }
@@ -485,15 +266,10 @@ function buildPayload(typeId, data) {
 
 function validate(typeId, data) {
   if (!data.content.trim()) return 'Please add some content.';
-
   const tags = parseTags(data.tags);
   if (tags.length > 10) return 'Use up to 10 tags.';
   if (tags.some((t) => t.length > 30)) return 'Each tag must be 30 characters or fewer.';
-
-  if (['note', 'quiz', 'project', 'tutorial'].includes(typeId)) {
-    if (!data.title?.trim()) return 'Please add a title.';
-  }
-
+  if (['note', 'quiz', 'project', 'tutorial'].includes(typeId) && !data.title?.trim()) return 'Please add a title.';
   if (typeId === 'quiz') {
     if (!data.questions.length) return 'Add at least one question.';
     for (const q of data.questions) {
@@ -501,7 +277,6 @@ function validate(typeId, data) {
       if (q.options.some((o) => !o.trim())) return 'All answer options must be filled in.';
     }
   }
-
   return null;
 }
 
@@ -513,10 +288,7 @@ export default function PostComposer({ onPostCreated, user }) {
   const [formData, setFormData] = useState(initialData('thought'));
   const [submitting, setSubmitting] = useState(false);
 
-  const switchType = (typeId) => {
-    setActiveType(typeId);
-    setFormData(initialData(typeId));
-  };
+  const switchType = (typeId) => { setActiveType(typeId); setFormData(initialData(typeId)); };
 
   const handleClose = () => {
     setOpen(false);
@@ -528,7 +300,6 @@ export default function PostComposer({ onPostCreated, user }) {
     e.preventDefault();
     const error = validate(activeType, formData);
     if (error) { toast.error(error); return; }
-
     try {
       setSubmitting(true);
       const payload = buildPayload(activeType, formData);
@@ -544,37 +315,47 @@ export default function PostComposer({ onPostCreated, user }) {
   };
 
   const getInitials = (name = 'U') =>
-    name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
+    (name || 'U').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
 
   const activeConfig = POST_TYPES.find((t) => t.id === activeType);
-  const styles = TAB_STYLES[activeConfig?.color || 'blue'];
+  const s = TYPE_STYLES[activeConfig?.color || 'blue'];
 
   return (
     <>
-      {/* Composer trigger */}
-      <div
-        className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm cursor-pointer"
-        onClick={() => setOpen(true)}
-      >
+      {/* ── Composer trigger ─────────────────────────────────────────────── */}
+      <div className="rounded-2xl border border-slate-100 bg-white shadow-sm p-4">
+        {/* Top row: avatar + prompt input */}
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 font-bold text-blue-700 text-sm">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#386BFF] to-[#35D6E8] font-bold text-white text-xs">
             {getInitials(user?.name)}
           </div>
-          <div className="flex-1 rounded-full border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-400 hover:border-blue-300 transition select-none">
-            Share your knowledge, thoughts or ideas...
-          </div>
+          <button
+            onClick={() => setOpen(true)}
+            className="flex-1 min-w-0 text-left rounded-full border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-400 hover:border-[#386BFF] hover:bg-white transition select-none"
+          >
+            Share your knowledge, thoughts or ideas…
+          </button>
+          <button
+            onClick={() => setOpen(true)}
+            className="hidden sm:flex shrink-0 items-center gap-2 rounded-xl bg-[#386BFF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2858E8] transition"
+          >
+            <PenLine size={14} />
+            Post
+          </button>
         </div>
-        <div className="mt-3 flex items-center gap-2 pl-13">
+
+        {/* Post type shortcuts — scroll on overflow, no wrapping overflow */}
+        <div className="mt-3 flex gap-1.5 overflow-x-auto pb-0.5 -mx-1 px-1 scrollbar-none">
           {POST_TYPES.map(({ id, label, Icon, color }) => {
-            const s = TAB_STYLES[color];
+            const ts = TYPE_STYLES[color];
             return (
               <button
                 key={id}
                 type="button"
-                onClick={(e) => { e.stopPropagation(); setActiveType(id); setFormData(initialData(id)); setOpen(true); }}
-                className={`flex items-center gap-1 rounded-full border border-slate-200 px-2.5 py-1 text-xs font-medium ${s.inactive} transition`}
+                onClick={() => { switchType(id); setOpen(true); }}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${ts.chip} hover:opacity-80`}
               >
-                <Icon size={12} />
+                <Icon size={11} />
                 {label}
               </button>
             );
@@ -582,42 +363,51 @@ export default function PostComposer({ onPostCreated, user }) {
         </div>
       </div>
 
-      {/* Modal */}
+      {/* ── Modal ────────────────────────────────────────────────────────── */}
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-10 bg-black/50 backdrop-blur-sm overflow-y-auto"
           onClick={handleClose}
         >
           <div
-            className="relative w-full max-w-2xl rounded-2xl bg-white shadow-xl my-4"
+            className="relative w-full max-w-2xl rounded-2xl bg-white shadow-2xl mb-8"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Header */}
+            {/* Modal header */}
             <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-              <h2 className="text-lg font-bold text-slate-900">Create Post</h2>
+              <div className="flex items-center gap-2">
+                <div className={`h-7 w-7 rounded-lg ${s.activeBg} flex items-center justify-center`}>
+                  <activeConfig.Icon size={14} className="text-white" />
+                </div>
+                <h2 className="text-base font-bold text-[#101B35]">
+                  {activeConfig?.label} Post
+                </h2>
+              </div>
               <button
                 onClick={handleClose}
-                className="rounded-lg p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition"
+                className="rounded-lg p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
               >
-                <X size={20} />
+                <X size={18} />
               </button>
             </div>
 
-            {/* Type tabs */}
-            <div className="flex flex-wrap gap-2 px-6 pt-4 pb-2">
+            {/* Type tabs — scroll on mobile */}
+            <div className="flex gap-1.5 px-6 pt-4 pb-3 overflow-x-auto scrollbar-none border-b border-slate-50">
               {POST_TYPES.map(({ id, label, Icon, color }) => {
-                const s = TAB_STYLES[color];
-                const isActive = activeType === id;
+                const ts = TYPE_STYLES[color];
+                const isAct = activeType === id;
                 return (
                   <button
                     key={id}
                     type="button"
                     onClick={() => switchType(id)}
-                    className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition border ${
-                      isActive ? `${s.active} border-transparent` : `border-slate-200 ${s.inactive}`
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition border ${
+                      isAct
+                        ? `${ts.activeBg} ${ts.activeText} border-transparent`
+                        : `${ts.chip} hover:opacity-80`
                     }`}
                   >
-                    <Icon size={13} />
+                    <Icon size={11} />
                     {label}
                   </button>
                 );
@@ -626,29 +416,29 @@ export default function PostComposer({ onPostCreated, user }) {
 
             {/* Form */}
             <form onSubmit={handleSubmit} className="px-6 pb-6 pt-4">
-              {activeType === 'thought'    && <ThoughtForm    data={formData} onChange={setFormData} />}
-              {activeType === 'note'       && <NoteForm       data={formData} onChange={setFormData} />}
-              {activeType === 'quiz'       && <QuizForm       data={formData} onChange={setFormData} />}
-              {activeType === 'project'    && <ProjectForm    data={formData} onChange={setFormData} />}
-              {activeType === 'tutorial'   && <TutorialForm   data={formData} onChange={setFormData} />}
-              {activeType === 'motivation' && <MotivationForm data={formData} onChange={setFormData} />}
+              {activeType === 'thought'    && <ThoughtForm    data={formData} onChange={setFormData} s={s} />}
+              {activeType === 'note'       && <NoteForm       data={formData} onChange={setFormData} s={s} />}
+              {activeType === 'quiz'       && <QuizForm       data={formData} onChange={setFormData} s={s} />}
+              {activeType === 'project'    && <ProjectForm    data={formData} onChange={setFormData} s={s} />}
+              {activeType === 'tutorial'   && <TutorialForm   data={formData} onChange={setFormData} s={s} />}
+              {activeType === 'motivation' && <MotivationForm data={formData} onChange={setFormData} s={s} />}
 
               <div className="mt-5 flex justify-end gap-3">
                 <button
                   type="button"
                   onClick={handleClose}
                   disabled={submitting}
-                  className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 transition disabled:opacity-50"
+                  className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 transition disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className={`flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white transition disabled:opacity-50 ${styles.active}`}
+                  className={`inline-flex items-center gap-2 rounded-xl px-6 py-2.5 text-sm font-semibold text-white transition disabled:opacity-50 ${s.activeBg}`}
                 >
-                  {submitting ? <Loader2 size={16} className="animate-spin" /> : null}
-                  {submitting ? 'Publishing...' : 'Publish'}
+                  {submitting && <Loader2 size={14} className="animate-spin" />}
+                  {submitting ? 'Publishing…' : 'Publish Post'}
                 </button>
               </div>
             </form>

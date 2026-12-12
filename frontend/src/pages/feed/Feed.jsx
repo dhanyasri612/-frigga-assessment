@@ -420,21 +420,23 @@ export default function Feed() {
       {/* Composer */}
       <PostComposer user={user} onPostCreated={() => fetchPosts(activeFilter, 1)} />
 
-      {/* Filter tabs */}
-      <div className="flex items-center gap-1 overflow-x-auto pb-1">
-        {FILTER_TABS.map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => handleFilterChange(tab.id)}
-            className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-medium transition ${
-              activeFilter === tab.id
-                ? 'bg-blue-600 text-white'
-                : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+      {/* Filter tabs — horizontally scrollable, no clipping */}
+      <div className="-mx-1 px-1 overflow-x-auto pb-0.5 scrollbar-none">
+        <div className="flex gap-1.5 min-w-max">
+          {FILTER_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => handleFilterChange(tab.id)}
+              className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                activeFilter === tab.id
+                  ? 'bg-[#386BFF] text-white shadow-sm shadow-blue-200'
+                  : 'bg-white border border-slate-200 text-slate-500 hover:border-[#386BFF] hover:text-[#386BFF]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Loading */}

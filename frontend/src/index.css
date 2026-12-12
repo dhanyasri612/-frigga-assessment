@@ -4,7 +4,7 @@
 :root {
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: #101b35;
-  background: #f8faff;
+  background: #F4F7FF;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -25,10 +25,14 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  /* Prevent horizontal overflow at the page level */
+  overflow-x: hidden;
 }
 
 button,
-input {
+input,
+textarea,
+select {
   font: inherit;
 }
 
@@ -44,6 +48,27 @@ a {
 
 button {
   cursor: pointer;
+}
+
+/* Prevent long words / URLs from breaking layout */
+p, span, div {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Hide scrollbars on overflow containers while keeping scroll */
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+/* ring-3 utility for Tailwind v4 */
+.ring-3 {
+  --tw-ring-shadow: var(--tw-ring-inset) 0 0 0 calc(3px + var(--tw-ring-offset-width)) var(--tw-ring-color);
+  box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow, 0 0 #0000);
 }
 
 ::selection {

@@ -25,6 +25,7 @@ coverage/
 
 # Temporary archives
 *.zip
+uploads/
 
 # ==================================
 # Node.js dependencies

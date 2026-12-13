@@ -1,19 +1,30 @@
 import mongoose from "mongoose";
 import Comment from "../models/Comment.js";
 import Post from "../models/Post.js";
+import { findAccessiblePost } from "../utils/postAccess.js";
+import { createNotification } from "./notification.service.js";
 
-export const createComment = async (postId, userId, content) => {
+async function findAccessibleComment(commentId, userId) {
+  const comment = await Comment.findOne({
+    _id: commentId,
+    status: "active",
+  });
+  if (!comment || !(await findAccessiblePost(comment.post, userId))) {
+    const error = new Error("Comment not found or unavailable.");
+    error.statusCode = 404;
+    throw error;
+  }
+  return comment;
+}
+
+export const createComment = async (postId, userId, content, seedOptions = {}) => {
   if (!mongoose.Types.ObjectId.isValid(postId)) {
     const error = new Error("Invalid post ID.");
     error.statusCode = 400;
     throw error;
   }
 
-  const post = await Post.findOne({
-    _id: postId,
-    status: "active",
-    $or: [{ visibility: "public" }, { author: userId }],
-  });
+  const post = await findAccessiblePost(postId, userId);
 
   if (!post) {
     const error = new Error("Post not found or unavailable.");
@@ -22,6 +33,8 @@ export const createComment = async (postId, userId, content) => {
   }
 
   const comment = await Comment.create({
+    ...(seedOptions._id ? { _id: seedOptions._id } : {}),
+    ...(seedOptions.seedTag ? { seedTag: seedOptions.seedTag } : {}),
     post: postId,
     author: userId,
     content,
@@ -31,6 +44,15 @@ export const createComment = async (postId, userId, content) => {
     { _id: postId, status: "active" },
     { $inc: { commentsCount: 1 } },
   );
+
+  await createNotification({
+    recipient: post.author,
+    actor: userId,
+    type: "comment",
+    post: postId,
+    comment: comment._id,
+    dedupeKey: `comment:${comment._id}`,
+  });
 
   await comment.populate({
     path: "author",
@@ -47,11 +69,7 @@ export const getPostComments = async (postId, userId, page = 1, limit = 10) => {
     throw error;
   }
 
-  const post = await Post.findOne({
-    _id: postId,
-    status: "active",
-    $or: [{ visibility: "public" }, { author: userId }],
-  }).select("_id");
+  const post = await findAccessiblePost(postId, userId);
 
   if (!post) {
     const error = new Error("Post not found or unavailable.");
@@ -99,6 +117,8 @@ export const deleteComment = async (commentId, userId) => {
     error.statusCode = 400;
     throw error;
   }
+
+  await findAccessibleComment(commentId, userId);
 
   const comment = await Comment.findOneAndUpdate(
     {
@@ -152,6 +172,8 @@ export const updateComment = async (commentId, userId, content) => {
     throw error;
   }
 
+  await findAccessibleComment(commentId, userId);
+
   const comment = await Comment.findOneAndUpdate(
     {
       _id: commentId,
@@ -179,7 +201,13 @@ export const updateComment = async (commentId, userId, content) => {
 };
 
 
-export const replyToComment = async (postId, commentId, userId, content) => {
+export const replyToComment = async (
+  postId,
+  commentId,
+  userId,
+  content,
+  seedOptions = {},
+) => {
   if (!mongoose.Types.ObjectId.isValid(postId)) {
     const error = new Error("Invalid post ID.");
     error.statusCode = 400;
@@ -192,7 +220,7 @@ export const replyToComment = async (postId, commentId, userId, content) => {
     throw error;
   }
 
-  const post = await Post.findOne({ _id: postId, status: "active" });
+  const post = await findAccessiblePost(postId, userId);
   if (!post) {
     const error = new Error("Post not found or unavailable.");
     error.statusCode = 404;
@@ -201,6 +229,7 @@ export const replyToComment = async (postId, commentId, userId, content) => {
 
   const parentComment = await Comment.findOne({
     _id: commentId,
+    post: postId,
     status: "active",
   });
   if (!parentComment) {
@@ -210,6 +239,8 @@ export const replyToComment = async (postId, commentId, userId, content) => {
   }
 
   const comment = await Comment.create({
+    ...(seedOptions._id ? { _id: seedOptions._id } : {}),
+    ...(seedOptions.seedTag ? { seedTag: seedOptions.seedTag } : {}),
     post: postId,
     author: userId,
     content,
@@ -220,6 +251,15 @@ export const replyToComment = async (postId, commentId, userId, content) => {
     { _id: postId, status: "active" },
     { $inc: { commentsCount: 1 } },
   );
+
+  await createNotification({
+    recipient: parentComment.author,
+    actor: userId,
+    type: "reply",
+    post: postId,
+    comment: comment._id,
+    dedupeKey: `reply:${comment._id}`,
+  });
 
   await comment.populate({
     path: "author",
@@ -237,10 +277,21 @@ export const getReplies = async (commentId, userId, page = 1, limit = 10) => {
     throw error;
   }
 
+  const parentComment = await Comment.findOne({
+    _id: commentId,
+    status: "active",
+  });
+  if (!parentComment || !(await findAccessiblePost(parentComment.post, userId))) {
+    const error = new Error("Comment not found or unavailable.");
+    error.statusCode = 404;
+    throw error;
+  }
+
   const skip = (page - 1) * limit;
 
   const filter = {
     parentComment: commentId,
+    post: parentComment.post,
     status: "active",
   };
 
@@ -278,16 +329,7 @@ export const toggleCommentLike = async (commentId, userId) => {
     throw error;
   }
 
-  const comment = await Comment.findOne({
-    _id: commentId,
-    status: "active",
-  }).select("likes");
-
-  if (!comment) {
-    const error = new Error("Comment not found.");
-    error.statusCode = 404;
-    throw error;
-  }
+  const comment = await findAccessibleComment(commentId, userId);
 
   const userObjectId = new mongoose.Types.ObjectId(userId);
   const alreadyLiked = comment.likes.some(

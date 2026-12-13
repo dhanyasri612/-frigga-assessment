@@ -1,6 +1,12 @@
 import mongoose from 'mongoose';
+import { DEMO_COMMUNITY_SEED_TAG } from '../constants/demoSeed.js';
 
 const followSchema = new mongoose.Schema({
+  seedTag: {
+    type: String,
+    enum: [DEMO_COMMUNITY_SEED_TAG],
+    select: false,
+  },
   follower: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   following: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
 }, { timestamps: true });

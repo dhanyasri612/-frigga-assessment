@@ -1,285 +1,562 @@
-import { useState, useEffect } from 'react';
-import { Save, Loader2, User, Plus, X } from 'lucide-react';
-import { getMyProfile, updateMyProfile } from '../../services/userService';
-import useAuthStore from '../../store/authStore';
-import toast from 'react-hot-toast';
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Save, Loader2, TriangleAlert } from "lucide-react";
+import toast from "react-hot-toast";
 
-// ── Chip input ────────────────────────────────────────────────────────────────
+import { getMyProfile, updateMyProfile } from "../../services/userService";
+import useAuthStore from "../../store/authStore";
+import PageIntro from "../../components/ui/PageIntro";
+import Surface from "../../components/ui/Surface";
+import Button from "../../components/ui/Button";
+import ChipInput from "../../components/ui/ChipInput";
+import { Field, TextArea, TextInput } from "../../components/ui/Field";
+import {
+  PROFILE_LIMITS,
+  buildProfilePayload,
+  validateProfileSettings,
+} from "./profileValidation";
 
-function ChipInput({ label, items, setItems, placeholder }) {
-  const [input, setInput] = useState('');
+// Field order used to focus the first invalid control on a failed submit.
+const FIELD_ORDER = [
+  "name",
+  "bio",
+  "location",
+  "education",
+  "avatar",
+  "skills",
+  "interests",
+  "learningGoals",
+];
 
-  const addItem = () => {
-    const val = input.trim();
-    if (!val) return;
-    if (items.some((i) => i.toLowerCase() === val.toLowerCase())) {
-      toast.error('Already added.');
-      return;
-    }
-    if (items.length >= 15) {
-      toast.error('Maximum 15 items allowed.');
-      return;
-    }
-    setItems([...items, val]);
-    setInput('');
+const FIELD_IDS = {
+  name: "settings-name",
+  bio: "settings-bio",
+  location: "settings-location",
+  education: "settings-education",
+  avatar: "settings-avatar",
+  skills: "settings-skills",
+  interests: "settings-interests",
+  learningGoals: "settings-goals",
+};
+
+function valuesFromProfile(profileUser) {
+  return {
+    name: profileUser.name || "",
+    bio: profileUser.profile?.bio || "",
+    location: profileUser.profile?.location || "",
+    education: profileUser.profile?.education || "",
+    avatar: profileUser.profile?.avatar || "",
+    interests: profileUser.profile?.interests || [],
+    skills: profileUser.profile?.skills || [],
+    learningGoals: profileUser.profile?.learningGoals || [],
   };
+}
 
-  const removeItem = (item) => setItems(items.filter((i) => i !== item));
-
+function sameValues(a, b) {
   return (
-    <div>
-      <label className="block text-sm font-medium text-slate-700 mb-1.5">{label}</label>
-      <div className="flex gap-2">
-        <input
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') { e.preventDefault(); addItem(); }
-          }}
-          placeholder={placeholder}
-          className="min-w-0 flex-1 rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-        />
-        <button
-          type="button"
-          onClick={addItem}
-          className="rounded-xl bg-blue-50 px-4 text-blue-600 hover:bg-blue-100 transition"
-        >
-          <Plus size={18} />
-        </button>
-      </div>
-      {items.length > 0 && (
-        <div className="mt-2.5 flex flex-wrap gap-2">
-          {items.map((item) => (
-            <span
-              key={item}
-              className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700"
-            >
-              {item}
-              <button
-                type="button"
-                onClick={() => removeItem(item)}
-                className="rounded-full hover:text-blue-900 transition"
-              >
-                <X size={12} />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
-    </div>
+    JSON.stringify(buildProfilePayload(a)) === JSON.stringify(buildProfilePayload(b))
   );
 }
 
-// ── Settings page ─────────────────────────────────────────────────────────────
+/** Map a backend 400 `errors: [{field, message}]` body onto field errors. */
+function serverFieldErrors(err) {
+  const issues = err?.response?.data?.errors;
+  if (!Array.isArray(issues) || issues.length === 0) return null;
+  const mapped = {};
+  for (const issue of issues) {
+    const field = issue?.field;
+    if (field && FIELD_IDS[field] && !mapped[field]) {
+      mapped[field] = issue.message || "Invalid value.";
+    }
+  }
+  return Object.keys(mapped).length > 0 ? mapped : null;
+}
 
 export default function Settings() {
-  const { user, setUser } = useAuthStore((state) => ({
-    user: state.user,
-    setUser: state.setUser,
-  }));
+  const user = useAuthStore((state) => state.user);
+  const setUser = useAuthStore((state) => state.setUser);
 
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // read-only
-  const [email, setEmail] = useState('');
-
-  // editable fields
-  const [name, setName] = useState('');
-  const [bio, setBio] = useState('');
-  const [location, setLocation] = useState('');
-  const [education, setEducation] = useState('');
-  const [avatar, setAvatar] = useState('');
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
+  const [bio, setBio] = useState("");
+  const [location, setLocation] = useState("");
+  const [education, setEducation] = useState("");
+  const [avatar, setAvatar] = useState("");
   const [interests, setInterests] = useState([]);
   const [skills, setSkills] = useState([]);
   const [learningGoals, setLearningGoals] = useState([]);
 
-  useEffect(() => {
-    getMyProfile()
-      .then((res) => {
-        const u = res.data?.user || res.data || {};
-        setEmail(u.email || '');
-        setName(u.name || '');
-        setBio(u.profile?.bio || '');
-        setLocation(u.profile?.location || '');
-        setEducation(u.profile?.education || '');
-        setAvatar(u.profile?.avatar || '');
-        setInterests(u.profile?.interests || []);
-        setSkills(u.profile?.skills || []);
-        setLearningGoals(u.profile?.learningGoals || []);
-      })
-      .catch(() => toast.error('Unable to load profile.'))
-      .finally(() => setLoading(false));
+  const [savedValues, setSavedValues] = useState(null);
+  const [errors, setErrors] = useState({});
+  const [touched, setTouched] = useState({});
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+
+  // Synchronous guard: `saving` state only lands on re-render, so a second
+  // submit in the same tick could otherwise slip through before it flips.
+  const savingRef = useRef(false);
+
+  const loadProfile = useCallback(async () => {
+    // Initial state already renders the skeleton, so only reset the loading
+    // flags when retrying after a failed load (keeps setState out of the
+    // mount effect, which the react-hooks lint rule forbids).
+    setLoading((wasLoading) => (wasLoading ? wasLoading : true));
+    setLoadError(false);
+    try {
+      const res = await getMyProfile();
+      const profileUser = res.data?.user || res.data || {};
+      const values = valuesFromProfile(profileUser);
+      setEmail(profileUser.email || "");
+      setName(values.name);
+      setBio(values.bio);
+      setLocation(values.location);
+      setEducation(values.education);
+      setAvatar(values.avatar);
+      setInterests(values.interests);
+      setSkills(values.skills);
+      setLearningGoals(values.learningGoals);
+      setSavedValues(values);
+      setErrors({});
+      setTouched({});
+      setSubmitAttempted(false);
+    } catch {
+      // Gate the form behind an inline retry instead of a blank editable form.
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!name.trim()) { toast.error('Name cannot be empty.'); return; }
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await getMyProfile();
+        if (cancelled) return;
+        const profileUser = res.data?.user || res.data || {};
+        const values = valuesFromProfile(profileUser);
+        setEmail(profileUser.email || "");
+        setName(values.name);
+        setBio(values.bio);
+        setLocation(values.location);
+        setEducation(values.education);
+        setAvatar(values.avatar);
+        setInterests(values.interests);
+        setSkills(values.skills);
+        setLearningGoals(values.learningGoals);
+        setSavedValues(values);
+        setErrors({});
+        setTouched({});
+        setSubmitAttempted(false);
+      } catch {
+        if (!cancelled) setLoadError(true);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
+  const currentValues = useMemo(
+    () => ({ name, bio, location, education, avatar, interests, skills, learningGoals }),
+    [name, bio, location, education, avatar, interests, skills, learningGoals],
+  );
+
+  const isPristine =
+    savedValues !== null && sameValues(currentValues, savedValues);
+  const formDisabled = saving;
+  const saveDisabled = saving || isPristine;
+
+  /**
+   * Re-validate one field once it has been touched (or after a submit).
+   * `nextValue` is the value being typed right now — the closure's
+   * currentValues would still hold the previous keystroke's value.
+   */
+  const revalidateField = (field, nextValue) => {
+    if (!touched[field] && !submitAttempted) return;
+    setErrors((previous) => {
+      const values =
+        nextValue === undefined ? currentValues : { ...currentValues, [field]: nextValue };
+      const next = validateProfileSettings(values);
+      const copy = { ...previous };
+      if (next[field]) copy[field] = next[field];
+      else delete copy[field];
+      return copy;
+    });
+  };
+
+  const markTouched = (field) => {
+    setTouched((previous) => (previous[field] ? previous : { ...previous, [field]: true }));
+    // Validate on blur too — revalidateField reads `touched` from closure, so
+    // set it through the functional update above and validate directly here.
+    setErrors((previous) => {
+      const next = validateProfileSettings(currentValues);
+      const copy = { ...previous };
+      if (next[field]) copy[field] = next[field];
+      else delete copy[field];
+      return copy;
+    });
+  };
+
+  const focusFirstInvalid = (fieldErrors) => {
+    const first = FIELD_ORDER.find((field) => fieldErrors[field]);
+    if (!first) return;
+    document.getElementById(FIELD_IDS[first])?.focus();
+  };
+
+  const ariaFor = (field) => ({
+    "aria-invalid": errors[field] ? true : undefined,
+    "aria-describedby": errors[field] ? `${FIELD_IDS[field]}-message` : undefined,
+  });
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (savingRef.current) return;
+
+    const values = currentValues;
+    const fieldErrors = validateProfileSettings(values);
+    setSubmitAttempted(true);
+
+    if (Object.keys(fieldErrors).length > 0) {
+      setErrors(fieldErrors);
+      focusFirstInvalid(fieldErrors);
+      return;
+    }
+
+    savingRef.current = true;
     setSaving(true);
+    setErrors({});
     try {
-      const res = await updateMyProfile({
-        name: name.trim(),
-        profile: {
-          bio: bio.trim(),
-          location: location.trim(),
-          education: education.trim(),
-          avatar: avatar.trim(),
-          interests,
-          skills,
-          learningGoals,
-        },
-      });
+      const res = await updateMyProfile(buildProfilePayload(values));
       const updated = res.data?.user || res.data;
-      if (updated) setUser(updated);
-      toast.success('Profile updated!');
+      if (updated) {
+        const nextValues = valuesFromProfile(updated);
+        setName(nextValues.name);
+        setBio(nextValues.bio);
+        setLocation(nextValues.location);
+        setEducation(nextValues.education);
+        setAvatar(nextValues.avatar);
+        setInterests(nextValues.interests);
+        setSkills(nextValues.skills);
+        setLearningGoals(nextValues.learningGoals);
+        setSavedValues(nextValues);
+        setUser(updated);
+      } else {
+        // No user echoed back: treat the just-saved values as the baseline.
+        setSavedValues(values);
+      }
+      setTouched({});
+      setSubmitAttempted(false);
+      toast.success("Profile updated!");
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Unable to save profile.');
+      const mapped = serverFieldErrors(err);
+      if (mapped) {
+        setErrors(mapped);
+        focusFirstInvalid(mapped);
+      } else {
+        toast.error(err.response?.data?.message || "Unable to save profile. Please try again.");
+      }
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
   if (loading) {
     return (
-      <div className="flex justify-center py-16">
-        <Loader2 size={30} className="animate-spin text-blue-600" />
+      <div>
+        <div className="h-8 w-48 animate-pulse rounded-md bg-surface-sunken" />
+        <div className="mt-6 space-y-3">
+          <div className="h-11 w-full animate-pulse rounded-md bg-surface-sunken" />
+          <div className="h-11 w-full animate-pulse rounded-md bg-surface-sunken" />
+          <div className="h-32 w-full animate-pulse rounded-md bg-surface-sunken" />
+        </div>
+        <div className="mt-6 flex justify-center">
+          <Loader2 size={22} className="animate-spin text-brand" aria-label="Loading settings" />
+        </div>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div>
+        <PageIntro
+          title="Profile settings"
+          description="How you appear to other members across contributions, Circles and competitions."
+        />
+        <Surface className="mt-6">
+          <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <TriangleAlert size={20} className="mt-0.5 shrink-0 text-danger" aria-hidden="true" />
+              <div>
+                <p className="text-[14px] font-semibold text-ink">Unable to load your profile</p>
+                <p className="mt-0.5 text-[13px] leading-relaxed text-ink-muted">
+                  Your details could not be loaded, so the form is unavailable. Check your
+                  connection and try again.
+                </p>
+              </div>
+            </div>
+            <Button variant="primary" onClick={loadProfile}>
+              Retry
+            </Button>
+          </div>
+        </Surface>
       </div>
     );
   }
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Profile Settings</h1>
-        <p className="mt-1 text-sm text-slate-500">Update your public profile information.</p>
-      </div>
+    <div>
+      <PageIntro
+        title="Profile settings"
+        description="How you appear to other members across contributions, Circles and competitions."
+        actions={
+          <Button
+            type="submit"
+            form="profile-settings"
+            variant="primary"
+            icon={Save}
+            loading={saving}
+            disabled={saveDisabled}
+          >
+            {saving ? "Saving…" : "Save changes"}
+          </Button>
+        }
+      />
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 text-blue-700">
-            <User size={20} />
-          </div>
-          <h2 className="font-semibold text-slate-800">Basic Information</h2>
-        </div>
+      <form id="profile-settings" onSubmit={handleSubmit} className="mt-6 space-y-8" noValidate>
+        <section>
+          <h2 className="mb-3 text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-faint">
+            Identity
+          </h2>
+          <Surface className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                label="Full name"
+                htmlFor="settings-name"
+                required
+                error={errors.name}
+                counter={`${name.trim().length}/${PROFILE_LIMITS.name.max}`}
+              >
+                <TextInput
+                  id="settings-name"
+                  value={name}
+                  disabled={formDisabled}
+                  {...ariaFor("name")}
+                  onChange={(event) => {
+                    setName(event.target.value);
+                    revalidateField("name", event.target.value);
+                  }}
+                  onBlur={() => markTouched("name")}
+                  minLength={2}
+                  maxLength={50}
+                />
+              </Field>
+              <Field label="Email" htmlFor="settings-email" hint="Email cannot be changed here.">
+                <TextInput
+                  id="settings-email"
+                  type="email"
+                  value={email}
+                  readOnly
+                  className="cursor-not-allowed text-ink-muted"
+                />
+              </Field>
+            </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5">
-          {/* Email (read-only) */}
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1.5">
-              Email <span className="text-slate-400 font-normal">(cannot be changed)</span>
-            </label>
-            <input
-              type="email"
-              value={email}
-              readOnly
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-500 outline-none cursor-not-allowed"
-            />
-          </div>
-
-          {/* Name */}
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1.5">
-              Full name <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              maxLength={100}
-              className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-            />
-          </div>
-
-          {/* Bio */}
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1.5">Bio</label>
-            <textarea
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-              maxLength={500}
-              rows={3}
-              placeholder="Tell the community about yourself..."
-              className="w-full resize-none rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-            />
-            <p className="mt-1 text-xs text-slate-400 text-right">{bio.length}/500</p>
-          </div>
-
-          {/* Location */}
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1.5">Location</label>
-            <input
-              type="text"
-              value={location}
-              onChange={(e) => setLocation(e.target.value)}
-              maxLength={100}
-              placeholder="City, Country"
-              className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-            />
-          </div>
-
-          {/* Education */}
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1.5">Education</label>
-            <input
-              type="text"
-              value={education}
-              onChange={(e) => setEducation(e.target.value)}
-              maxLength={150}
-              placeholder="University / Degree"
-              className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-            />
-          </div>
-
-          {/* Avatar URL */}
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1.5">Avatar URL</label>
-            <input
-              type="url"
-              value={avatar}
-              onChange={(e) => setAvatar(e.target.value)}
-              placeholder="https://example.com/avatar.jpg"
-              className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-            />
-          </div>
-
-          {/* Interests */}
-          <ChipInput
-            label="Interests"
-            items={interests}
-            setItems={setInterests}
-            placeholder="e.g. Machine Learning"
-          />
-
-          {/* Skills */}
-          <ChipInput
-            label="Skills"
-            items={skills}
-            setItems={setSkills}
-            placeholder="e.g. JavaScript"
-          />
-
-          {/* Learning Goals */}
-          <ChipInput
-            label="Learning Goals"
-            items={learningGoals}
-            setItems={setLearningGoals}
-            placeholder="e.g. Master system design"
-          />
-
-          <div className="pt-2">
-            <button
-              type="submit"
-              disabled={saving}
-              className="flex items-center gap-2 rounded-xl bg-[#386BFF] px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 transition"
+            <Field
+              label="Bio"
+              htmlFor="settings-bio"
+              error={errors.bio}
+              counter={`${bio.trim().length}/${PROFILE_LIMITS.bio.max}`}
             >
-              {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-              {saving ? 'Saving...' : 'Save Changes'}
-            </button>
+              <TextArea
+                id="settings-bio"
+                value={bio}
+                disabled={formDisabled}
+                {...ariaFor("bio")}
+                onChange={(event) => {
+                  setBio(event.target.value);
+                  revalidateField("bio", event.target.value);
+                }}
+                onBlur={() => markTouched("bio")}
+                maxLength={300}
+                rows={3}
+                placeholder="What you work on and what you are learning"
+              />
+            </Field>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                label="Location"
+                htmlFor="settings-location"
+                error={errors.location}
+                counter={`${location.trim().length}/${PROFILE_LIMITS.location.max}`}
+              >
+                <TextInput
+                  id="settings-location"
+                  value={location}
+                  disabled={formDisabled}
+                  {...ariaFor("location")}
+                  onChange={(event) => {
+                    setLocation(event.target.value);
+                    revalidateField("location", event.target.value);
+                  }}
+                  onBlur={() => markTouched("location")}
+                  maxLength={100}
+                  placeholder="City, Country"
+                />
+              </Field>
+              <Field
+                label="Education"
+                htmlFor="settings-education"
+                error={errors.education}
+                counter={`${education.trim().length}/${PROFILE_LIMITS.education.max}`}
+              >
+                <TextInput
+                  id="settings-education"
+                  value={education}
+                  disabled={formDisabled}
+                  {...ariaFor("education")}
+                  onChange={(event) => {
+                    setEducation(event.target.value);
+                    revalidateField("education", event.target.value);
+                  }}
+                  onBlur={() => markTouched("education")}
+                  maxLength={150}
+                  placeholder="University / degree"
+                />
+              </Field>
+            </div>
+
+            <Field
+              label="Avatar URL"
+              htmlFor="settings-avatar"
+              hint="A direct link to a square image works best."
+              error={errors.avatar}
+              counter={`${avatar.trim().length}/${PROFILE_LIMITS.avatar.max}`}
+            >
+              <TextInput
+                id="settings-avatar"
+                type="url"
+                value={avatar}
+                disabled={formDisabled}
+                {...ariaFor("avatar")}
+                onChange={(event) => {
+                  setAvatar(event.target.value);
+                  revalidateField("avatar", event.target.value);
+                }}
+                onBlur={() => markTouched("avatar")}
+                placeholder="https://example.com/avatar.jpg"
+                className="truncate"
+              />
+            </Field>
+          </Surface>
+        </section>
+
+        <section>
+          <h2 className="mb-3 text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-faint">
+            Skills and interests
+          </h2>
+          <Surface className="space-y-5">
+            <ChipInput
+              id="settings-skills"
+              label="Skills"
+              description="Used to place you in relevant Circles."
+              items={skills}
+              setItems={(items) => {
+                setSkills(items);
+                revalidateField("skills", items);
+              }}
+              onBlur={() => markTouched("skills")}
+              placeholder="e.g. JavaScript"
+              max={PROFILE_LIMITS.skills.maxItems}
+              disabled={formDisabled}
+              error={errors.skills}
+              counter={`${skills.length}/${PROFILE_LIMITS.skills.maxItems}`}
+            />
+            <ChipInput
+              id="settings-interests"
+              label="Interests"
+              description="Topics you want to see more of."
+              items={interests}
+              setItems={(items) => {
+                setInterests(items);
+                revalidateField("interests", items);
+              }}
+              onBlur={() => markTouched("interests")}
+              placeholder="e.g. Machine learning"
+              max={PROFILE_LIMITS.interests.maxItems}
+              disabled={formDisabled}
+              error={errors.interests}
+              counter={`${interests.length}/${PROFILE_LIMITS.interests.maxItems}`}
+            />
+            <ChipInput
+              id="settings-goals"
+              label="Learning goals"
+              description="What you want to achieve next."
+              items={learningGoals}
+              setItems={(items) => {
+                setLearningGoals(items);
+                revalidateField("learningGoals", items);
+              }}
+              onBlur={() => markTouched("learningGoals")}
+              placeholder="e.g. Master system design"
+              max={PROFILE_LIMITS.learningGoals.maxItems}
+              disabled={formDisabled}
+              error={errors.learningGoals}
+              counter={`${learningGoals.length}/${PROFILE_LIMITS.learningGoals.maxItems}`}
+            />
+          </Surface>
+        </section>
+
+        <section>
+          <h2 className="mb-3 text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-faint">
+            Account
+          </h2>
+          <div className="divide-y divide-line border-y border-line">
+            <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+              <div>
+                <p className="text-[13.5px] font-semibold text-ink">Signed in as</p>
+                <p className="text-[12.5px] text-ink-muted">{email || user?.email}</p>
+              </div>
+              <span className="text-[12px] font-medium capitalize text-ink-muted">
+                {user?.role || "member"}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+              <div>
+                <p className="text-[13.5px] font-semibold text-ink">Account status</p>
+                <p className="text-[12.5px] text-ink-muted">
+                  {user?.accountStatus || "active"}
+                </p>
+              </div>
+              <Button to="/login" variant="secondary" size="sm">
+                Switch account
+              </Button>
+            </div>
           </div>
-        </form>
-      </div>
+        </section>
+
+        <div className="flex items-center justify-end gap-3 border-t border-line pt-5">
+          {isPristine && !saving && (
+            <span className="text-[12.5px] text-ink-faint">No changes to save</span>
+          )}
+          <Button
+            type="submit"
+            variant="primary"
+            icon={Save}
+            loading={saving}
+            disabled={saveDisabled}
+          >
+            {saving ? "Saving…" : "Save changes"}
+          </Button>
+        </div>
+      </form>
     </div>
   );
 }

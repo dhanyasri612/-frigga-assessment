@@ -64,7 +64,13 @@ export const searchUsersController = asyncHandler(async (req, res) => {
     ? req.query.interests.split(",").map((s) => s.trim()).filter(Boolean)
     : [];
 
-  const result = await searchUsers(req.query.q, interests, page, limit);
+  const result = await searchUsers(
+    req.query.q,
+    interests,
+    page,
+    limit,
+    req.user.id,
+  );
 
   res.status(200).json({
     success: true,

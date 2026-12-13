@@ -9,7 +9,13 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "seed:demo-users": "node scripts/seed-demo-users.js",
+    "clean:demo-users": "node scripts/cleanup-demo-users.js",
+    "seed:demo-community": "node scripts/seed-demo-community.js",
+    "clean:demo-community": "node scripts/cleanup-demo-community.js",
+    "seed:live-competition": "node scripts/seed-live-competition.js",
+    "clean:live-competition": "node scripts/cleanup-live-competition.js"
   },
   "type":"module",
   "keywords": [],

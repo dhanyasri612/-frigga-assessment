@@ -1,5 +1,22 @@
 import mongoose from "mongoose";
 
+const expertiseLevelSchema = new mongoose.Schema(
+  {
+    topic: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 50,
+    },
+    level: {
+      type: String,
+      required: true,
+      enum: ["beginner", "intermediate", "advanced", "expert"],
+    },
+  },
+  { _id: false },
+);
+
 const userSchema = new mongoose.Schema(
   {
     name: {
@@ -43,6 +60,12 @@ const userSchema = new mongoose.Schema(
       default: "active",
     },
 
+    seedTag: {
+      type: String,
+      enum: ["connectminds-demo-users-v1"],
+      select: false,
+    },
+
     profile: {
       bio: {
         type: String,
@@ -67,6 +90,16 @@ const userSchema = new mongoose.Schema(
 
       learningGoals: {
         type: [String],
+        default: [],
+      },
+
+      teachingTopics: {
+        type: [{ type: String, trim: true, maxlength: 50 }],
+        default: [],
+      },
+
+      expertiseLevels: {
+        type: [expertiseLevelSchema],
         default: [],
       },
 

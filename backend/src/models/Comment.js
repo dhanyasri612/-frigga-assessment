@@ -1,7 +1,13 @@
 import mongoose from "mongoose";
+import { DEMO_COMMUNITY_SEED_TAG } from "../constants/demoSeed.js";
 
 const commentSchema = new mongoose.Schema(
   {
+    seedTag: {
+      type: String,
+      enum: [DEMO_COMMUNITY_SEED_TAG],
+      select: false,
+    },
     post: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Post",

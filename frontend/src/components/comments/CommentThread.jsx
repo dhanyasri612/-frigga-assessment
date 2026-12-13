@@ -1,48 +1,18 @@
-import { useState } from 'react';
-import { Heart, MessageCircle, Edit2, Trash2, Loader2, Send, ChevronDown, ChevronUp } from 'lucide-react';
-import toast from 'react-hot-toast';
-import { replyToComment, getCommentReplies, toggleCommentLike } from '../../services/commentService';
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-const AVATAR_COLORS = [
-  'bg-blue-100 text-blue-700',
-  'bg-cyan-100 text-cyan-800',
-  'bg-violet-100 text-violet-700',
-  'bg-emerald-100 text-emerald-700',
-  'bg-amber-100 text-amber-700',
-];
-
-function avatarColor(name = '') {
-  return AVATAR_COLORS[(name?.charCodeAt(0) || 0) % AVATAR_COLORS.length];
-}
-
-function getInitials(name = 'U') {
-  return (name || 'U').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
-}
-
-function formatDate(dateStr) {
-  if (!dateStr) return '';
-  return new Date(dateStr).toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-}
-
-function CommentAvatar({ src, name, small = false }) {
-  const cls = small ? 'h-7 w-7 text-xs' : 'h-9 w-9 text-xs';
-  if (src) {
-    return <img src={src} alt={name} className={`${cls} rounded-full object-cover shrink-0`} />;
-  }
-  return (
-    <div className={`${cls} rounded-full flex items-center justify-center font-bold shrink-0 ${avatarColor(name)}`}>
-      {getInitials(name)}
-    </div>
-  );
-}
-
-// ── Single comment row ────────────────────────────────────────────────────────
+import { useState } from "react";
+import {
+  Heart,
+  MessageCircle,
+  Edit2,
+  Trash2,
+  Loader2,
+  Send,
+  ChevronDown,
+  ChevronUp,
+} from "lucide-react";
+import toast from "react-hot-toast";
+import { replyToComment, getCommentReplies, toggleCommentLike } from "../../services/commentService";
+import Avatar from "../common/Avatar";
+import { formatRelativeTime } from "../../utils/format";
 
 function CommentItem({
   comment,
@@ -55,7 +25,7 @@ function CommentItem({
   depth = 0,
 }) {
   const [showReplyBox, setShowReplyBox] = useState(false);
-  const [replyText, setReplyText] = useState('');
+  const [replyText, setReplyText] = useState("");
   const [submittingReply, setSubmittingReply] = useState(false);
   const [replies, setReplies] = useState([]);
   const [repliesOpen, setRepliesOpen] = useState(false);
@@ -63,21 +33,19 @@ function CommentItem({
   const [repliesLoaded, setRepliesLoaded] = useState(false);
   const [likePending, setLikePending] = useState(false);
 
-  const authorId =
-    typeof comment.author === 'string' ? comment.author : comment.author?._id;
+  const authorId = typeof comment.author === "string" ? comment.author : comment.author?._id;
   const currentUserId = currentUser?._id ?? currentUser?.id;
-  const isMyComment =
-    authorId && currentUserId && String(authorId) === String(currentUserId);
+  const isMyComment = authorId && currentUserId && String(authorId) === String(currentUserId);
 
   const likesArr = Array.isArray(comment.likes) ? comment.likes : [];
   const likeCount = comment.likesCount ?? likesArr.length;
-  const isLiked = likesArr.some((l) => {
-    const id = typeof l === 'string' ? l : l?._id?.toString();
+  const isLiked = likesArr.some((like) => {
+    const id = typeof like === "string" ? like : like?._id?.toString();
     return id === String(currentUserId);
   });
 
   const replyCount = comment.replyCount ?? comment.replies?.length ?? 0;
-  const authorName = comment.author?.name || 'Member';
+  const authorName = comment.author?.name || "Member";
 
   const handleLike = async () => {
     if (likePending) return;
@@ -86,7 +54,7 @@ function CommentItem({
       const res = await toggleCommentLike(comment._id);
       if (onCommentLike) onCommentLike(comment._id, res.data ?? res);
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Unable to like comment.');
+      toast.error(err.response?.data?.message || "Unable to like comment.");
     } finally {
       setLikePending(false);
     }
@@ -102,154 +70,168 @@ function CommentItem({
     setRepliesLoading(true);
     try {
       const res = await getCommentReplies(comment._id, 1, 20);
-      setReplies(res.data?.replies || res.data || []);
+      // The API returns { comments, pagination }.
+      setReplies(res.data?.replies || res.data?.comments || []);
       setRepliesLoaded(true);
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Unable to load replies.');
+      toast.error(err.response?.data?.message || "Unable to load replies.");
       setRepliesOpen(false);
     } finally {
       setRepliesLoading(false);
     }
   };
 
-  const handleSubmitReply = async (e) => {
-    e.preventDefault();
+  const handleSubmitReply = async (event) => {
+    event.preventDefault();
     const text = replyText.trim();
-    if (!text) { toast.error('Reply cannot be empty.'); return; }
-    if (text.length > 1000) { toast.error('Reply cannot exceed 1,000 characters.'); return; }
+    if (!text) {
+      toast.error("Reply cannot be empty.");
+      return;
+    }
+    if (text.length > 1000) {
+      toast.error("Reply cannot exceed 1,000 characters.");
+      return;
+    }
     setSubmittingReply(true);
     try {
       const res = await replyToComment(postId, comment._id, text);
       const newReply = res.data?.comment || res.data || res;
-      setReplies((prev) => [...prev, newReply]);
+      setReplies((previous) => [...previous, newReply]);
       setRepliesLoaded(true);
       setRepliesOpen(true);
-      setReplyText('');
+      setReplyText("");
       setShowReplyBox(false);
       if (onCommentReply) onCommentReply(comment._id);
-      toast.success('Reply added!');
+      toast.success("Reply added!");
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Unable to add reply.');
+      toast.error(err.response?.data?.message || "Unable to add reply.");
     } finally {
       setSubmittingReply(false);
     }
   };
 
   return (
-    <div className={depth > 0 ? 'border-l-2 border-blue-100 ml-6 pl-4' : ''}>
-      <div className="flex gap-3 py-3">
-        <CommentAvatar src={comment.author?.profile?.avatar} name={authorName} />
+    <div className={depth > 0 ? "ml-5 border-l border-line pl-4 sm:ml-6" : ""}>
+      <div className="flex gap-3 py-3.5">
+        <Avatar src={comment.author?.profile?.avatar} name={authorName} size="sm" />
+
         <div className="min-w-0 flex-1">
-          {/* Header row */}
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <span className="text-sm font-semibold text-slate-800">{authorName}</span>
-              <span className="ml-2 text-xs text-slate-400">{formatDate(comment.createdAt)}</span>
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+              <span className="truncate text-[13px] font-semibold text-ink">{authorName}</span>
+              <span className="text-[11.5px] text-ink-faint">
+                {formatRelativeTime(comment.createdAt)}
+              </span>
             </div>
+
             {isMyComment && (
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex shrink-0 items-center gap-0.5">
                 <button
+                  type="button"
                   onClick={() => onCommentEdit?.(comment)}
                   title="Edit comment"
-                  className="rounded-lg p-1.5 text-slate-400 transition hover:bg-blue-50 hover:text-blue-600"
+                  aria-label="Edit comment"
+                  className="rounded-md p-1.5 text-ink-faint transition-colors hover:bg-surface-sunken hover:text-ink"
                 >
-                  <Edit2 size={14} />
+                  <Edit2 size={13} aria-hidden="true" />
                 </button>
                 <button
+                  type="button"
                   onClick={() => onCommentDelete?.(postId, comment._id)}
                   title="Delete comment"
-                  className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                  aria-label="Delete comment"
+                  className="rounded-md p-1.5 text-ink-faint transition-colors hover:bg-danger-soft hover:text-danger"
                 >
-                  <Trash2 size={14} />
+                  <Trash2 size={13} aria-hidden="true" />
                 </button>
               </div>
             )}
           </div>
 
-          {/* Content */}
-          <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">
+          <p className="mt-1 whitespace-pre-wrap break-words text-[13.5px] leading-relaxed text-ink-soft">
             {comment.content}
           </p>
 
-          {/* Action row */}
-          <div className="mt-2 flex items-center gap-3">
-            {/* Like */}
+          <div className="mt-1.5 flex items-center gap-1">
             <button
+              type="button"
               onClick={handleLike}
               disabled={likePending}
-              className={`flex items-center gap-1 text-xs font-medium transition rounded-md px-2 py-1 ${
-                isLiked
-                  ? 'text-rose-600 bg-rose-50'
-                  : 'text-slate-500 hover:text-rose-600 hover:bg-rose-50'
-              } disabled:opacity-50`}
+              className={[
+                "inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[12px] font-medium transition-colors",
+                isLiked ? "text-brand" : "text-ink-muted hover:bg-surface-sunken hover:text-ink",
+              ].join(" ")}
+              aria-pressed={isLiked}
             >
-              <Heart size={13} fill={isLiked ? 'currentColor' : 'none'} />
+              <Heart size={12} fill={isLiked ? "currentColor" : "none"} aria-hidden="true" />
               <span>{likeCount}</span>
             </button>
 
-            {/* Reply — only show at depth 0 */}
             {depth === 0 && (
               <button
-                onClick={() => setShowReplyBox((v) => !v)}
-                className="flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-blue-600 transition rounded-md px-2 py-1 hover:bg-blue-50"
+                type="button"
+                onClick={() => setShowReplyBox((value) => !value)}
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[12px] font-medium text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink"
               >
-                <MessageCircle size={13} />
+                <MessageCircle size={12} aria-hidden="true" />
                 Reply
               </button>
             )}
 
-            {/* Show replies toggle */}
             {depth === 0 && replyCount > 0 && (
               <button
+                type="button"
                 onClick={handleToggleReplies}
                 disabled={repliesLoading}
-                className="flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700 transition"
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[12px] font-semibold text-brand transition-opacity hover:opacity-80"
               >
                 {repliesLoading ? (
-                  <Loader2 size={13} className="animate-spin" />
+                  <Loader2 size={12} className="animate-spin" aria-hidden="true" />
                 ) : repliesOpen ? (
-                  <ChevronUp size={13} />
+                  <ChevronUp size={12} aria-hidden="true" />
                 ) : (
-                  <ChevronDown size={13} />
+                  <ChevronDown size={12} aria-hidden="true" />
                 )}
-                {repliesOpen ? 'Hide replies' : `Show ${replyCount} repl${replyCount === 1 ? 'y' : 'ies'}`}
+                {repliesOpen ? "Hide replies" : `Show ${replyCount} ${replyCount === 1 ? "reply" : "replies"}`}
               </button>
             )}
           </div>
 
-          {/* Inline reply box */}
           {showReplyBox && (
-            <form onSubmit={handleSubmitReply} className="mt-3 flex gap-2">
-              <CommentAvatar
-                src={currentUser?.profile?.avatar}
-                name={currentUser?.name}
-                small
-              />
-              <div className="flex-1">
+            <form onSubmit={handleSubmitReply} className="mt-2.5 flex gap-2">
+              <Avatar src={currentUser?.profile?.avatar} name={currentUser?.name} size="xs" />
+              <div className="min-w-0 flex-1">
                 <textarea
                   value={replyText}
-                  onChange={(e) => setReplyText(e.target.value)}
+                  onChange={(event) => setReplyText(event.target.value)}
                   placeholder={`Reply to ${authorName}…`}
                   maxLength={1000}
                   rows={2}
-                  className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                  className="w-full resize-none rounded-md border border-line bg-surface-muted px-3 py-2 text-[13px] text-ink outline-none transition-[border-color,background-color,box-shadow] placeholder:text-ink-faint focus:border-brand focus:bg-surface focus:ring-2 focus:ring-brand/15"
                 />
                 <div className="mt-1.5 flex items-center justify-between">
-                  <span className="text-xs text-slate-400">{replyText.length}/1000</span>
+                  <span className="text-[11px] text-ink-faint">{replyText.length}/1000</span>
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      onClick={() => { setShowReplyBox(false); setReplyText(''); }}
-                      className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 transition"
+                      onClick={() => {
+                        setShowReplyBox(false);
+                        setReplyText("");
+                      }}
+                      className="rounded-md px-2 py-1 text-[12px] font-medium text-ink-muted transition-colors hover:text-ink"
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
                       disabled={submittingReply || !replyText.trim()}
-                      className="flex items-center gap-1.5 rounded-lg bg-[#386BFF] px-3 py-1 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                      className="inline-flex items-center gap-1.5 rounded-md bg-brand px-2.5 py-1 text-[12px] font-semibold text-ink-inverse transition-colors hover:bg-brand-strong disabled:pointer-events-none disabled:opacity-50"
                     >
-                      {submittingReply ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
+                      {submittingReply ? (
+                        <Loader2 size={11} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Send size={11} aria-hidden="true" />
+                      )}
                       Reply
                     </button>
                   </div>
@@ -258,11 +240,10 @@ function CommentItem({
             </form>
           )}
 
-          {/* Nested replies */}
           {repliesOpen && (
-            <div className="mt-2">
+            <div className="mt-1">
               {replies.length === 0 && !repliesLoading && (
-                <p className="text-xs text-slate-400 pl-2">No replies yet.</p>
+                <p className="py-2 text-[12px] text-ink-faint">No replies yet.</p>
               )}
               {replies.map((reply) => (
                 <CommentItem
@@ -285,8 +266,6 @@ function CommentItem({
   );
 }
 
-// ── CommentThread (exported) ──────────────────────────────────────────────────
-
 export default function CommentThread({
   comments,
   currentUser,
@@ -297,15 +276,11 @@ export default function CommentThread({
   onCommentEdit,
 }) {
   if (!Array.isArray(comments) || comments.length === 0) {
-    return (
-      <p className="py-4 text-center text-sm text-slate-400">
-        No comments yet. Start the conversation!
-      </p>
-    );
+    return <p className="py-5 text-[13px] text-ink-muted">No comments yet. Start the conversation!</p>;
   }
 
   return (
-    <div className="divide-y divide-slate-100">
+    <div className="divide-y divide-line">
       {comments.map((comment) => (
         <CommentItem
           key={comment._id}

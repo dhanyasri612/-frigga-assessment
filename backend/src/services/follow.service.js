@@ -1,20 +1,34 @@
 import mongoose from 'mongoose';
 import Follow from '../models/Follow.js';
 import User from '../models/User.js';
+import { createNotification } from "./notification.service.js";
 
 
-export const followUser = async (followerId, followingId) => {
+export const followUser = async (followerId, followingId, seedOptions = {}) => {
   if (followerId.toString() === followingId.toString()) {
     const error = new Error("You cannot follow yourself.");
     error.statusCode = 400;
     throw error;
   }
 
-  await Follow.findOneAndUpdate(
+  const insertData = {
+    follower: followerId,
+    following: followingId,
+    ...(seedOptions._id ? { _id: seedOptions._id } : {}),
+    ...(seedOptions.seedTag ? { seedTag: seedOptions.seedTag } : {}),
+  };
+  const follow = await Follow.findOneAndUpdate(
     { follower: followerId, following: followingId },
-    { follower: followerId, following: followingId },
-    { upsert: true, new: true },
+    { $setOnInsert: insertData },
+    { upsert: true, runValidators: true, returnDocument: "after" },
   );
+
+  await createNotification({
+    recipient: followingId,
+    actor: followerId,
+    type: "follow",
+    dedupeKey: `follow:${follow._id}`,
+  });
 
   return { isFollowing: true };
 };
@@ -26,7 +40,28 @@ export const unfollowUser = async (followerId, followingId) => {
 };
 
 
-export const getFollowers = async (userId, page = 1, limit = 10) => {
+async function addFollowingState(users, requestingUserId) {
+  if (!requestingUserId || users.length === 0) return users;
+  const ids = users.map((user) => user?._id).filter(Boolean);
+  const follows = await Follow.find({
+    follower: requestingUserId,
+    following: { $in: ids },
+  })
+    .select("following")
+    .lean();
+  const followingIds = new Set(follows.map((follow) => String(follow.following)));
+  return users.map((user) => ({
+    ...user,
+    isFollowing: followingIds.has(String(user._id)),
+  }));
+}
+
+export const getFollowers = async (
+  userId,
+  page = 1,
+  limit = 10,
+  requestingUserId = null,
+) => {
   const skip = (page - 1) * limit;
 
   const [follows, total] = await Promise.all([
@@ -40,7 +75,10 @@ export const getFollowers = async (userId, page = 1, limit = 10) => {
   ]);
 
   return {
-    users: follows.map((f) => f.follower),
+    users: await addFollowingState(
+      follows.map((f) => f.follower).filter(Boolean),
+      requestingUserId,
+    ),
     pagination: {
       currentPage: page,
       totalPages: Math.ceil(total / limit),
@@ -52,7 +90,12 @@ export const getFollowers = async (userId, page = 1, limit = 10) => {
 };
 
 
-export const getFollowing = async (userId, page = 1, limit = 10) => {
+export const getFollowing = async (
+  userId,
+  page = 1,
+  limit = 10,
+  requestingUserId = null,
+) => {
   const skip = (page - 1) * limit;
 
   const [follows, total] = await Promise.all([
@@ -66,7 +109,10 @@ export const getFollowing = async (userId, page = 1, limit = 10) => {
   ]);
 
   return {
-    users: follows.map((f) => f.following),
+    users: await addFollowingState(
+      follows.map((f) => f.following).filter(Boolean),
+      requestingUserId,
+    ),
     pagination: {
       currentPage: page,
       totalPages: Math.ceil(total / limit),

@@ -35,7 +35,12 @@ export const getFollowersController = asyncHandler(async (req, res) => {
   const requestedLimit = Number.parseInt(req.query.limit, 10) || 10;
   const limit = Math.min(20, Math.max(1, requestedLimit));
 
-  const result = await getFollowers(req.params.userId, page, limit);
+  const result = await getFollowers(
+    req.params.userId,
+    page,
+    limit,
+    req.user.id,
+  );
 
   res.status(200).json({
     success: true,
@@ -50,7 +55,12 @@ export const getFollowingController = asyncHandler(async (req, res) => {
   const requestedLimit = Number.parseInt(req.query.limit, 10) || 10;
   const limit = Math.min(20, Math.max(1, requestedLimit));
 
-  const result = await getFollowing(req.params.userId, page, limit);
+  const result = await getFollowing(
+    req.params.userId,
+    page,
+    limit,
+    req.user.id,
+  );
 
   res.status(200).json({
     success: true,

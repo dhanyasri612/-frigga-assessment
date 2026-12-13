@@ -1,8 +1,12 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Eye, EyeOff, User, Mail, Lock, ArrowRight } from "lucide-react";
 import toast from "react-hot-toast";
+
 import { registerUser } from "../../services/authService";
+import AuthShell from "../../components/auth/AuthShell";
+import PasswordInput from "../../components/auth/PasswordInput";
+import Button from "../../components/ui/Button";
+import { Field, TextInput } from "../../components/ui/Field";
 
 function Register() {
   const navigate = useNavigate();
@@ -11,13 +15,10 @@ function Register() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const handleRegister = async (e) => {
-    e.preventDefault();
+  const handleRegister = async (event) => {
+    event.preventDefault();
 
     if (name.trim().length < 2 || name.trim().length > 50) {
       toast.error("Name must contain 2–50 characters.");
@@ -51,219 +52,92 @@ function Register() {
 
     try {
       setLoading(true);
-
-      const response = await registerUser({
-        name: name.trim(),
-        email: email.trim(),
-        password,
-      });
+      const response = await registerUser({ name: name.trim(), email: email.trim(), password });
 
       if (response.success) {
         toast.success("Account created! Check your email for the OTP.");
-
-        navigate("/verify-email", {
-          state: { email: email.trim().toLowerCase() },
-        });
+        navigate("/verify-email", { state: { email: email.trim().toLowerCase() } });
       }
     } catch (error) {
-      toast.error(
-        error.response?.data?.message ||
-          "Registration failed. Please try again.",
-      );
+      toast.error(error.response?.data?.message || "Registration failed. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <main className="min-h-screen bg-[#F7F9FC] px-5 py-10">
-      <div className="mx-auto flex min-h-[85vh] max-w-md flex-col justify-center">
-        {/* Brand */}
-        
-        <div className="text-center mb-8">
-          <Link to="/" className="inline-flex items-center justify-center">
-            <img
-              src="/ConnectMinds-logo.svg"
-              alt="ConnectMinds"
-              className="h-12 w-auto object-contain"
-            />
+    <AuthShell
+      title="Create your account"
+      description="Publish what you know, join skill Circles and enter competitions."
+      width="max-w-[28rem]"
+      footer={
+        <>
+          Already have an account?{" "}
+          <Link to="/login" className="font-semibold text-brand transition-opacity hover:opacity-80">
+            Sign in
           </Link>
+        </>
+      }
+    >
+      <form onSubmit={handleRegister} className="space-y-4">
+        <Field label="Full name" htmlFor="name">
+          <TextInput
+            id="name"
+            type="text"
+            required
+            autoComplete="name"
+            maxLength={50}
+            placeholder="Your full name"
+            size="lg"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </Field>
 
-          <p className="text-sm text-[#64748B] mt-3">
-            Connect. Share. Inspire. Grow.
-          </p>
-        </div>
+        <Field label="Email address" htmlFor="email">
+          <TextInput
+            id="email"
+            type="email"
+            required
+            autoComplete="email"
+            placeholder="you@example.com"
+            size="lg"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </Field>
 
-        {/* Registration Card */}
-        <div className="rounded-3xl border border-gray-100 bg-white p-7 shadow-sm sm:p-9">
-          <div className="mb-8">
-            <p className="mb-2 text-sm font-semibold text-[#386BFF]">
-              JOIN OUR COMMUNITY
-            </p>
+        <Field
+          label="Password"
+          htmlFor="password"
+          hint="8–72 characters with uppercase, lowercase, a number and a special character."
+        >
+          <PasswordInput
+            id="password"
+            required
+            autoComplete="new-password"
+            placeholder="Create a strong password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </Field>
 
-            <h1 className="text-3xl font-bold tracking-tight text-[#101B35]">
-              Create your account
-            </h1>
+        <Field label="Confirm password" htmlFor="confirm-password">
+          <PasswordInput
+            id="confirm-password"
+            required
+            autoComplete="new-password"
+            placeholder="Re-enter your password"
+            value={confirmPassword}
+            onChange={(event) => setConfirmPassword(event.target.value)}
+          />
+        </Field>
 
-            <p className="mt-3 text-sm leading-6 text-gray-500">
-              Connect with curious minds, share knowledge, and grow together.
-            </p>
-          </div>
-
-          <form onSubmit={handleRegister} className="space-y-5">
-            {/* Name */}
-            <div>
-              <label className="mb-2 block text-sm font-semibold text-[#101B35]">
-                Full name
-              </label>
-
-              <div className="relative">
-                <User
-                  size={18}
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
-                />
-
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Enter your full name"
-                  maxLength={50}
-                  autoComplete="name"
-                  required
-                  className="w-full rounded-xl border border-gray-200 py-3.5 pl-11 pr-4 text-sm outline-none transition focus:border-[#386BFF] focus:ring-2 focus:ring-blue-100"
-                />
-              </div>
-            </div>
-
-            {/* Email */}
-            <div>
-              <label className="mb-2 block text-sm font-semibold text-[#101B35]">
-                Email address
-              </label>
-
-              <div className="relative">
-                <Mail
-                  size={18}
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
-                />
-
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  autoComplete="email"
-                  required
-                  className="w-full rounded-xl border border-gray-200 py-3.5 pl-11 pr-4 text-sm outline-none transition focus:border-[#386BFF] focus:ring-2 focus:ring-blue-100"
-                />
-              </div>
-            </div>
-
-            {/* Password */}
-            <div>
-              <label className="mb-2 block text-sm font-semibold text-[#101B35]">
-                Password
-              </label>
-
-              <div className="relative">
-                <Lock
-                  size={18}
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
-                />
-
-                <input
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Create a strong password"
-                  autoComplete="new-password"
-                  required
-                  className="w-full rounded-xl border border-gray-200 py-3.5 pl-11 pr-12 text-sm outline-none transition focus:border-[#386BFF] focus:ring-2 focus:ring-blue-100"
-                />
-
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
-
-              <p className="mt-2 text-xs leading-5 text-gray-400">
-                8–72 characters, including uppercase, lowercase, a number and a
-                special character.
-              </p>
-            </div>
-
-            {/* Confirm Password */}
-            <div>
-              <label className="mb-2 block text-sm font-semibold text-[#101B35]">
-                Confirm password
-              </label>
-
-              <div className="relative">
-                <Lock
-                  size={18}
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
-                />
-
-                <input
-                  type={showConfirmPassword ? "text" : "password"}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Re-enter your password"
-                  autoComplete="new-password"
-                  required
-                  className="w-full rounded-xl border border-gray-200 py-3.5 pl-11 pr-12 text-sm outline-none transition focus:border-[#386BFF] focus:ring-2 focus:ring-blue-100"
-                />
-
-                <button
-                  type="button"
-                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400"
-                  aria-label={
-                    showConfirmPassword ? "Hide password" : "Show password"
-                  }
-                >
-                  {showConfirmPassword ? (
-                    <EyeOff size={18} />
-                  ) : (
-                    <Eye size={18} />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* Submit */}
-            <button
-              type="submit"
-              disabled={loading}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#386BFF] px-5 py-4 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {loading ? "Creating account..." : "Create account"}
-              {!loading && <ArrowRight size={18} />}
-            </button>
-          </form>
-
-          <div className="mt-7 text-center text-sm text-gray-500">
-            Already have an account?{" "}
-            <Link
-              to="/login"
-              className="font-semibold text-[#386BFF] hover:text-blue-700"
-            >
-              Sign in
-            </Link>
-          </div>
-        </div>
-
-        <p className="mt-6 text-center text-xs text-gray-400">
-          Connect. Share. Inspire. Grow.
-        </p>
-      </div>
-    </main>
+        <Button type="submit" variant="primary" fullWidth loading={loading} className="!h-11">
+          {loading ? "Creating account…" : "Create account"}
+        </Button>
+      </form>
+    </AuthShell>
   );
 }
 

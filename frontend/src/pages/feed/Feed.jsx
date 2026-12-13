@@ -1,218 +1,226 @@
-import { useEffect, useState, useCallback } from 'react';
-import toast from 'react-hot-toast';
+import { useEffect, useState, useCallback } from "react";
 import {
-  Loader2,
-  MessageCircle,
+  ChevronDown,
   Send,
   Trash2,
-  X,
-} from 'lucide-react';
+  Layers,
+  FileText,
+  GitBranch,
+  Code2,
+  Terminal,
+  Video,
+  Globe,
+  FileArchive,
+  PenSquare,
+  Loader2,
+} from "lucide-react";
+import toast from "react-hot-toast";
 
 import {
   getFeedPostsFiltered,
   togglePostLike,
+  togglePostReaction,
   updatePost,
   deletePost,
   togglePostSave,
-} from '../../services/postService';
-
+} from "../../services/postService";
 import {
   getPostComments,
   createComment,
   deleteComment,
   updateComment,
-} from '../../services/commentService';
+} from "../../services/commentService";
+import { listCompetitions } from "../../services/competitionService";
+import { listCircles } from "../../services/circleService";
 
-import useAuthStore from '../../store/authStore';
-import PostComposer from '../../components/posts/PostComposer';
-import PostCard from '../../components/posts/PostCard';
-import CommentThread from '../../components/comments/CommentThread';
+import useAuthStore from "../../store/authStore";
+import PostCard from "../../components/posts/PostCard";
+import CommentThread from "../../components/comments/CommentThread";
+import Avatar from "../../components/common/Avatar";
+import EcosystemBand from "../../components/home/EcosystemBand";
 
-// ── Filter tabs ───────────────────────────────────────────────────────────────
+import PageIntro from "../../components/ui/PageIntro";
+import Menu from "../../components/ui/Menu";
+import Button from "../../components/ui/Button";
+import Modal from "../../components/ui/Modal";
+import EmptyState from "../../components/ui/EmptyState";
+import { ContributionSkeleton } from "../../components/ui/Skeleton";
+import { Field, TextArea, TextInput } from "../../components/ui/Field";
 
-const FILTER_TABS = [
-  { id: '',           label: 'All'        },
-  { id: 'thought',    label: 'Thoughts'   },
-  { id: 'note',       label: 'Notes'      },
-  { id: 'quiz',       label: 'Quizzes'    },
-  { id: 'project',    label: 'Projects'   },
-  { id: 'tutorial',   label: 'Tutorials'  },
-  { id: 'motivation', label: 'Motivation' },
+const RESOURCE_FILTERS = [
+  { id: "", label: "All knowledge", Icon: Layers },
+  { id: "document", label: "Documents", Icon: FileText },
+  { id: "github", label: "GitHub repos", Icon: GitBranch },
+  { id: "code", label: "Code snippets", Icon: Code2 },
+  { id: "dsa", label: "DSA solutions", Icon: Terminal },
+  { id: "video", label: "Videos", Icon: Video },
+  { id: "link", label: "Web links", Icon: Globe },
+  { id: "archive", label: "Archives", Icon: FileArchive },
 ];
-
-// ── Helpers ──────────────────────────────────────────────────────────────────
-
-function getInitials(name = 'U') {
-  return (name || 'U').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
-}
 
 export default function Feed() {
   const user = useAuthStore((state) => state.user);
+  const currentUserId = user?._id || user?.id;
 
-  // ── Posts state ────────────────────────────────────────────────────────────
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [likingPostId, setLikingPostId] = useState(null);
-  const [savingPostId, setSavingPostId] = useState(null);
-  const [savedPosts, setSavedPosts] = useState(new Set());
-
-  // ── Filter + pagination ────────────────────────────────────────────────────
-  const [activeFilter, setActiveFilter] = useState('');
+  const [resourceFilter, setResourceFilter] = useState("");
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
 
-  // ── Comment state ──────────────────────────────────────────────────────────
+  const [liveCompetitions, setLiveCompetitions] = useState([]);
+  const [topCircles, setTopCircles] = useState([]);
+
   const [expandedPosts, setExpandedPosts] = useState({});
   const [commentsByPost, setCommentsByPost] = useState({});
   const [commentsLoading, setCommentsLoading] = useState({});
   const [commentDrafts, setCommentDrafts] = useState({});
   const [submittingComments, setSubmittingComments] = useState({});
-  const [deletingCommentId, setDeletingCommentId] = useState(null);
 
   const [editingComment, setEditingComment] = useState(null);
-  const [editCommentContent, setEditCommentContent] = useState('');
+  const [editCommentContent, setEditCommentContent] = useState("");
   const [updatingComment, setUpdatingComment] = useState(false);
 
-  // ── Edit post modal ────────────────────────────────────────────────────────
   const [editingPost, setEditingPost] = useState(null);
-  const [editContent, setEditContent] = useState('');
-  const [editTagsInput, setEditTagsInput] = useState('');
+  const [editTitle, setEditTitle] = useState("");
+  const [editContent, setEditContent] = useState("");
+  const [editTagsInput, setEditTagsInput] = useState("");
   const [updatingPost, setUpdatingPost] = useState(false);
 
-  // ── Delete confirmation ────────────────────────────────────────────────────
   const [deletingPostId, setDeletingPostId] = useState(null);
   const [deletingPost, setDeletingPost] = useState(false);
 
-  // ── Fetch posts ────────────────────────────────────────────────────────────
+  const fetchPosts = useCallback(
+    async (kind = resourceFilter, pageNum = 1) => {
+      try {
+        if (pageNum !== 1) setLoadingMore(true);
 
-  const fetchPosts = useCallback(async (filter = activeFilter, pageNum = 1) => {
-    try {
-      if (pageNum === 1) setLoading(true);
-      else setLoadingMore(true);
+        const response = await getFeedPostsFiltered(pageNum, 10, "", "", kind);
+        const fetched = response.data?.posts || [];
+        const total = response.data?.pagination?.totalPosts ?? fetched.length;
 
-      const response = await getFeedPostsFiltered(pageNum, 10, filter);
-      const fetched = response.data?.posts || [];
-      const total = response.data?.totalPosts ?? response.data?.total ?? fetched.length;
-
-      if (pageNum === 1) {
-        setPosts(fetched);
-      } else {
-        setPosts((prev) => [...prev, ...fetched]);
+        setPosts((previous) => (pageNum === 1 ? fetched : [...previous, ...fetched]));
+        setPage(pageNum);
+        setHasMore(pageNum * 10 < total);
+      } catch (error) {
+        toast.error(error.response?.data?.message || "Unable to load feed.");
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
       }
-
-      setPage(pageNum);
-      setHasMore(pageNum * 10 < total);
-    } catch (error) {
-      toast.error(error.response?.data?.message || 'Unable to load posts.');
-    } finally {
-      setLoading(false);
-      setLoadingMore(false);
-    }
-  }, [activeFilter]);
+    },
+    [resourceFilter],
+  );
 
   useEffect(() => {
-    fetchPosts(activeFilter, 1);
-  }, [activeFilter]);
+    // Fetching when the resource filter changes is the intended use of an effect.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    fetchPosts(resourceFilter, 1);
+  }, [resourceFilter, fetchPosts]);
 
-  const handleFilterChange = (filterId) => {
-    setActiveFilter(filterId);
-    setPage(1);
-    setExpandedPosts({});
-  };
-
-  const handleLoadMore = () => {
-    fetchPosts(activeFilter, page + 1);
-  };
-
-  // ── Like ───────────────────────────────────────────────────────────────────
+  useEffect(() => {
+    Promise.allSettled([listCompetitions({ page: 1 }), listCircles({ page: 1 })]).then(
+      ([competitionResult, circleResult]) => {
+        if (competitionResult.status === "fulfilled") {
+          setLiveCompetitions((competitionResult.value.data?.competitions || []).slice(0, 3));
+        }
+        if (circleResult.status === "fulfilled") {
+          setTopCircles((circleResult.value.data?.circles || []).slice(0, 3));
+        }
+      },
+    );
+  }, []);
 
   const handleLike = async (postId) => {
     try {
-      setLikingPostId(postId);
       const envelope = await togglePostLike(postId);
       const result = envelope?.data;
-
-      if (!result || typeof result.isLiked !== 'boolean') {
-        throw new Error('Invalid response from like API.');
-      }
-
-      const currentUserId = user?._id ?? user?.id;
-
-      setPosts((currentPosts) =>
-        currentPosts.map((post) => {
+      if (!result) return;
+      setPosts((current) =>
+        current.map((post) => {
           if (post._id !== postId) return post;
-
-          const normalizedLikes = (post.likes || []).map((like) => {
-            if (!like) return null;
-            if (typeof like === 'string') return like;
-            if (like._id) return like._id.toString();
-            return like.toString();
-          }).filter(Boolean);
-
-          const updatedLikes = result.isLiked
-            ? [...new Set([...normalizedLikes, String(currentUserId)])]
-            : normalizedLikes.filter((id) => id !== String(currentUserId));
-
-          return { ...post, likes: updatedLikes, likesCount: result.likesCount };
+          const likes = (post.likes || []).map((like) => String(like?._id || like));
+          const updated = result.isLiked
+            ? [...new Set([...likes, String(currentUserId)])]
+            : likes.filter((id) => id !== String(currentUserId));
+          return { ...post, likes: updated, likesCount: result.likesCount };
         }),
       );
-    } catch (error) {
-      toast.error(error.response?.data?.message || error.message || 'Unable to update like.');
-    } finally {
-      setLikingPostId(null);
+    } catch {
+      toast.error("Unable to update like.");
     }
   };
 
-  const isLikedByMe = (post) => {
-    const userId = user?._id ?? user?.id;
-    if (!userId || !Array.isArray(post.likes)) return false;
-    const userIdStr = String(userId);
-    return post.likes.some((like) => {
-      if (!like) return false;
-      let likeIdStr;
-      if (typeof like === 'string') likeIdStr = like;
-      else if (like._id) likeIdStr = like._id.toString();
-      else if (typeof like.toString === 'function') likeIdStr = like.toString();
-      else return false;
-      return likeIdStr === userIdStr;
-    });
+  const handleReact = async (postId, reactionType) => {
+    try {
+      const res = await togglePostReaction(postId, reactionType);
+      const { active } = res.data || {};
+      setPosts((current) =>
+        current.map((post) => {
+          if (post._id !== postId) return post;
+          const previous = (post.reactions?.[reactionType] || []).map((id) =>
+            String(id?._id || id),
+          );
+          const next = active
+            ? [...new Set([...previous, String(currentUserId)])]
+            : previous.filter((id) => id !== String(currentUserId));
+          return {
+            ...post,
+            reactions: { ...(post.reactions || {}), [reactionType]: next },
+          };
+        }),
+      );
+    } catch {
+      toast.error("Unable to update reaction.");
+    }
   };
-
-  // ── Save ───────────────────────────────────────────────────────────────────
 
   const handleSave = async (postId) => {
     try {
-      setSavingPostId(postId);
-      await togglePostSave(postId);
-      setSavedPosts((prev) => {
-        const next = new Set(prev);
-        if (next.has(postId)) next.delete(postId);
-        else next.add(postId);
-        return next;
-      });
-      toast.success(savedPosts.has(postId) ? 'Post unsaved.' : 'Post saved!');
-    } catch (error) {
-      toast.error(error.response?.data?.message || 'Unable to save post.');
-    } finally {
-      setSavingPostId(null);
+      const res = await togglePostSave(postId);
+      const isSaved = res.data?.isSaved;
+      setPosts((current) =>
+        current.map((post) => {
+          if (post._id !== postId) return post;
+          const saved = (post.saved || []).map((id) => String(id?._id || id));
+          const nextSaved = isSaved
+            ? [...new Set([...saved, String(currentUserId)])]
+            : saved.filter((id) => id !== String(currentUserId));
+          return { ...post, saved: nextSaved };
+        }),
+      );
+      toast.success(isSaved ? "Saved to Library!" : "Removed from Library.");
+    } catch {
+      toast.error("Unable to save post.");
     }
   };
 
-  // ── Comments ───────────────────────────────────────────────────────────────
+  const isLikedByMe = (post) =>
+    Boolean(
+      currentUserId &&
+        Array.isArray(post.likes) &&
+        post.likes.some((like) => String(like?._id || like) === String(currentUserId)),
+    );
+
+  const isSavedByMe = (post) =>
+    Boolean(
+      currentUserId &&
+        Array.isArray(post.saved) &&
+        post.saved.some((entry) => String(entry?._id || entry) === String(currentUserId)),
+    );
 
   const toggleComments = async (postId) => {
     const isExpanded = expandedPosts[postId];
     setExpandedPosts((current) => ({ ...current, [postId]: !isExpanded }));
-
     if (isExpanded || commentsByPost[postId]) return;
 
     try {
       setCommentsLoading((current) => ({ ...current, [postId]: true }));
-      const response = await getPostComments(postId, 1, 20);
-      setCommentsByPost((current) => ({ ...current, [postId]: response.data.comments || [] }));
-    } catch (error) {
-      toast.error(error.response?.data?.message || 'Unable to load comments.');
+      const res = await getPostComments(postId, 1, 20);
+      setCommentsByPost((current) => ({ ...current, [postId]: res.data?.comments || [] }));
+    } catch {
+      toast.error("Unable to load comments.");
       setExpandedPosts((current) => ({ ...current, [postId]: false }));
     } finally {
       setCommentsLoading((current) => ({ ...current, [postId]: false }));
@@ -221,503 +229,410 @@ export default function Feed() {
 
   const handleAddComment = async (event, postId) => {
     event.preventDefault();
-    const commentText = commentDrafts[postId]?.trim();
-    if (!commentText) { toast.error('Please enter a comment.'); return; }
-    if (commentText.length > 1000) { toast.error('Comments cannot exceed 1,000 characters.'); return; }
-
+    const text = commentDrafts[postId]?.trim();
+    if (!text) return;
     try {
       setSubmittingComments((current) => ({ ...current, [postId]: true }));
-      const response = await createComment(postId, commentText);
-      const newComment = response.data.comment;
-      if (!newComment) throw new Error('Comment was created, but the response was incomplete.');
-
-      setCommentsByPost((current) => ({ ...current, [postId]: [newComment, ...(current[postId] || [])] }));
-      setPosts((currentPosts) =>
-        currentPosts.map((post) =>
-          post._id === postId ? { ...post, commentsCount: (post.commentsCount || 0) + 1 } : post,
-        ),
-      );
-      setCommentDrafts((current) => ({ ...current, [postId]: '' }));
-      toast.success('Comment added!');
-    } catch (error) {
-      toast.error(error.response?.data?.message || error.message || 'Unable to add comment.');
+      const res = await createComment(postId, text);
+      const newComment = res.data?.comment;
+      if (newComment) {
+        setCommentsByPost((current) => ({
+          ...current,
+          [postId]: [newComment, ...(current[postId] || [])],
+        }));
+        setPosts((current) =>
+          current.map((post) =>
+            post._id === postId
+              ? { ...post, commentsCount: (post.commentsCount || 0) + 1 }
+              : post,
+          ),
+        );
+        setCommentDrafts((current) => ({ ...current, [postId]: "" }));
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Unable to add comment.");
     } finally {
       setSubmittingComments((current) => ({ ...current, [postId]: false }));
     }
   };
 
+  const handleLikeComment = (commentId, payload) => {
+    if (!payload) return;
+    setCommentsByPost((current) => {
+      const next = {};
+      Object.entries(current).forEach(([postId, list]) => {
+        next[postId] = list.map((comment) => {
+          if (comment._id !== commentId) return comment;
+          const previous = (comment.likes || []).map((like) => String(like?._id || like));
+          const likes = payload.isLiked
+            ? [...new Set([...previous, String(currentUserId)])]
+            : previous.filter((id) => id !== String(currentUserId));
+          return { ...comment, likes, likesCount: payload.likesCount ?? likes.length };
+        });
+      });
+      return next;
+    });
+  };
+
   const handleDeleteComment = async (postId, commentId) => {
     try {
-      setDeletingCommentId(commentId);
       await deleteComment(commentId);
       setCommentsByPost((current) => ({
         ...current,
-        [postId]: (current[postId] || []).filter((c) => c._id !== commentId),
+        [postId]: (current[postId] || []).filter((comment) => comment._id !== commentId),
       }));
-      setPosts((currentPosts) =>
-        currentPosts.map((post) =>
-          post._id === postId ? { ...post, commentsCount: Math.max(0, (post.commentsCount || 0) - 1) } : post,
+      setPosts((current) =>
+        current.map((post) =>
+          post._id === postId
+            ? { ...post, commentsCount: Math.max(0, (post.commentsCount || 0) - 1) }
+            : post,
         ),
       );
-      toast.success('Comment deleted.');
-    } catch (error) {
-      toast.error(error.response?.data?.message || 'Unable to delete comment.');
-    } finally {
-      setDeletingCommentId(null);
+      toast.success("Comment deleted.");
+    } catch {
+      toast.error("Unable to delete comment.");
     }
-  };
-
-  const handleCommentLike = (commentId, result) => {
-    // Update the likes on the comment in commentsByPost
-    setCommentsByPost((current) => {
-      const updated = {};
-      for (const [pid, list] of Object.entries(current)) {
-        updated[pid] = list.map((c) => {
-          if (c._id !== commentId) return c;
-          const currentUserId = user?._id ?? user?.id;
-          const wasLiked = result?.isLiked;
-          const likesArr = Array.isArray(c.likes) ? c.likes : [];
-          const normalised = likesArr.map((l) =>
-            typeof l === 'string' ? l : l?._id?.toString(),
-          ).filter(Boolean);
-          const updatedLikes = wasLiked
-            ? [...new Set([...normalised, String(currentUserId)])]
-            : normalised.filter((id) => id !== String(currentUserId));
-          return {
-            ...c,
-            likes: updatedLikes,
-            likesCount: result?.likesCount ?? updatedLikes.length,
-          };
-        });
-      }
-      return updated;
-    });
-  };
-
-  const handleCommentReply = (commentId) => {
-    // Increment replyCount on the parent comment
-    setCommentsByPost((current) => {
-      const updated = {};
-      for (const [pid, list] of Object.entries(current)) {
-        updated[pid] = list.map((c) =>
-          c._id === commentId
-            ? { ...c, replyCount: (c.replyCount ?? 0) + 1 }
-            : c,
-        );
-      }
-      return updated;
-    });
-  };
-
-  const openEditComment = (comment) => {
-    setEditingComment(comment);
-    setEditCommentContent(comment.content || '');
-  };
-
-  const closeEditComment = () => {
-    setEditingComment(null);
-    setEditCommentContent('');
   };
 
   const handleUpdateComment = async (event) => {
     event.preventDefault();
-    if (!editingComment) return;
-    if (!editCommentContent.trim()) { toast.error('Comment cannot be empty.'); return; }
-    if (editCommentContent.trim().length > 1000) { toast.error('Comment cannot exceed 1,000 characters.'); return; }
-
+    if (!editingComment || !editCommentContent.trim()) return;
     try {
       setUpdatingComment(true);
-      const response = await updateComment(editingComment._id, editCommentContent.trim());
-      const updatedComment = response.data.comment || response.data;
-
+      const res = await updateComment(editingComment._id, editCommentContent.trim());
+      const updated = res.data?.comment || res.data;
       setCommentsByPost((current) => ({
         ...current,
-        [editingComment.post]: (current[editingComment.post] || []).map((c) =>
-          c._id === editingComment._id ? { ...c, content: updatedComment.content } : c,
+        [editingComment.post]: (current[editingComment.post] || []).map((comment) =>
+          comment._id === editingComment._id ? { ...comment, content: updated.content } : comment,
         ),
       }));
-      toast.success('Comment updated successfully!');
-      closeEditComment();
-    } catch (error) {
-      toast.error(error.response?.data?.message || 'Unable to update comment.');
+      setEditingComment(null);
+      toast.success("Comment updated.");
+    } catch {
+      toast.error("Unable to update comment.");
     } finally {
       setUpdatingComment(false);
     }
   };
 
-  // ── Edit post ──────────────────────────────────────────────────────────────
-
   const openEditModal = (post) => {
     setEditingPost(post);
-    setEditContent(post.content || '');
-    setEditTagsInput(post.tags?.join(', ') || '');
-  };
-
-  const closeEditModal = () => {
-    setEditingPost(null);
-    setEditContent('');
-    setEditTagsInput('');
+    setEditTitle(post.title || "");
+    setEditContent(post.content || "");
+    setEditTagsInput((post.tags || []).join(", "));
   };
 
   const handleUpdatePost = async (event) => {
     event.preventDefault();
     if (!editingPost) return;
-    if (!editContent.trim()) { toast.error('Post content cannot be empty.'); return; }
-
     const tags = [
-      ...new Set(editTagsInput.split(',').map((tag) => tag.trim().replace(/^#/, '')).filter(Boolean)),
-    ];
-    if (tags.length > 10 || tags.some((tag) => tag.length > 30)) {
-      toast.error('Use up to 10 tags, each no longer than 30 characters.');
-      return;
-    }
+      ...new Set(
+        editTagsInput
+          .split(",")
+          .map((tag) => tag.trim().replace(/^#/, ""))
+          .filter(Boolean),
+      ),
+    ].slice(0, 10);
 
     try {
       setUpdatingPost(true);
-      const response = await updatePost(editingPost._id, { content: editContent.trim(), tags });
-      const updatedPost = response.data.post || response.data;
-
-      setPosts((currentPosts) =>
-        currentPosts.map((post) =>
+      const res = await updatePost(editingPost._id, {
+        title: editTitle.trim(),
+        content: editContent.trim(),
+        tags,
+      });
+      const updated = res.data?.post || res.data;
+      setPosts((current) =>
+        current.map((post) =>
           post._id === editingPost._id
-            ? { ...post, content: updatedPost.content, tags: updatedPost.tags }
+            ? { ...post, title: updated.title, content: updated.content, tags: updated.tags }
             : post,
         ),
       );
-      toast.success('Post updated successfully!');
-      closeEditModal();
-    } catch (error) {
-      toast.error(error.response?.data?.message || 'Unable to update post.');
+      setEditingPost(null);
+      toast.success("Knowledge post updated!");
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Unable to update post.");
     } finally {
       setUpdatingPost(false);
     }
   };
-
-  // ── Delete post ────────────────────────────────────────────────────────────
-
-  const openDeleteConfirmation = (postId) => setDeletingPostId(postId);
-  const closeDeleteConfirmation = () => setDeletingPostId(null);
 
   const handleDeletePost = async () => {
     if (!deletingPostId) return;
     try {
       setDeletingPost(true);
       await deletePost(deletingPostId);
-      setPosts((currentPosts) => currentPosts.filter((post) => post._id !== deletingPostId));
-      toast.success('Post deleted successfully!');
-      closeDeleteConfirmation();
-    } catch (error) {
-      toast.error(error.response?.data?.message || 'Unable to delete post.');
+      setPosts((current) => current.filter((post) => post._id !== deletingPostId));
+      setDeletingPostId(null);
+      toast.success("Post deleted.");
+    } catch {
+      toast.error("Unable to delete post.");
     } finally {
       setDeletingPost(false);
     }
   };
 
-  // ── Render ─────────────────────────────────────────────────────────────────
+  const activeFilter =
+    RESOURCE_FILTERS.find((filter) => filter.id === resourceFilter) || RESOURCE_FILTERS[0];
 
   return (
-    <div className="space-y-5">
-      {/* Composer */}
-      <PostComposer user={user} onPostCreated={() => fetchPosts(activeFilter, 1)} />
+    <div>
+      <PageIntro
+        title="Knowledge stream"
+        description="Read what the community has published, and add what you know."
+        actions={
+          <Button to="/create" variant="primary" icon={PenSquare}>
+            Write contribution
+          </Button>
+        }
+      />
 
-      {/* Filter tabs — horizontally scrollable, no clipping */}
-      <div className="-mx-1 px-1 overflow-x-auto pb-0.5 scrollbar-none">
-        <div className="flex gap-1.5 min-w-max">
-          {FILTER_TABS.map((tab) => (
+      <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+        <Menu
+          align="start"
+          width="min-w-[13rem]"
+          label="Filter by resource type"
+          items={RESOURCE_FILTERS.map((filter) => ({
+            id: filter.id || "all",
+            label: filter.label,
+            icon: filter.Icon,
+            selected: filter.id === resourceFilter,
+            onSelect: () => setResourceFilter(filter.id),
+          }))}
+          trigger={
             <button
-              key={tab.id}
-              onClick={() => handleFilterChange(tab.id)}
-              className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
-                activeFilter === tab.id
-                  ? 'bg-[#386BFF] text-white shadow-sm shadow-blue-200'
-                  : 'bg-white border border-slate-200 text-slate-500 hover:border-[#386BFF] hover:text-[#386BFF]'
-              }`}
+              type="button"
+              className="inline-flex h-9 items-center gap-2 rounded-md border border-line bg-surface px-3 text-[13px] font-semibold text-ink transition-colors hover:border-line-strong"
             >
-              {tab.label}
+              {activeFilter.label}
+              <ChevronDown size={14} className="text-ink-muted" aria-hidden="true" />
             </button>
-          ))}
-        </div>
+          }
+        />
+
       </div>
 
-      {/* Loading */}
-      {loading && (
-        <div className="flex justify-center rounded-2xl border border-slate-200 bg-white py-16">
-          <Loader2 className="animate-spin text-blue-600" size={30} />
+      {loading ? (
+        <div className="divide-y divide-line">
+          <ContributionSkeleton lead />
+          <ContributionSkeleton />
+          <ContributionSkeleton />
         </div>
+      ) : posts.length === 0 ? (
+        <EmptyState
+          icon={Layers}
+          title="No contributions here yet"
+          description={
+            resourceFilter
+              ? "Nothing matches this filter. Try another resource type, or publish the first one."
+              : "Be the first to publish a structured contribution."
+          }
+          action={
+            resourceFilter ? (
+              <Button variant="secondary" onClick={() => setResourceFilter("")}>
+                Clear filter
+              </Button>
+            ) : (
+              <Button to="/create" variant="primary" icon={PenSquare}>
+                Write contribution
+              </Button>
+            )
+          }
+        />
+      ) : (
+        <>
+          <div className="divide-y divide-line">
+            {posts.map((post, index) => (
+              <div key={post._id}>
+                <PostCard
+                  post={post}
+                  currentUser={user}
+                  variant={index === 0 && page === 1 ? "lead" : "default"}
+                  onLike={handleLike}
+                  onReact={handleReact}
+                  onSave={handleSave}
+                  onDelete={(id) => setDeletingPostId(id)}
+                  onEdit={openEditModal}
+                  onToggleComments={toggleComments}
+                  isLiked={isLikedByMe(post)}
+                  isSaved={isSavedByMe(post)}
+                />
+
+                {expandedPosts[post._id] && (
+                  <div className="border-t border-line pb-7 pt-4">
+                    <h3 className="text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-muted">
+                      Discussion
+                    </h3>
+
+                    <form onSubmit={(event) => handleAddComment(event, post._id)} className="mt-3 flex gap-3">
+                      <Avatar src={user?.profile?.avatar} name={user?.name} size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <textarea
+                          value={commentDrafts[post._id] || ""}
+                          onChange={(event) =>
+                            setCommentDrafts((current) => ({
+                              ...current,
+                              [post._id]: event.target.value,
+                            }))
+                          }
+                          placeholder="Add a question, insight, or feedback…"
+                          rows={2}
+                          maxLength={1000}
+                          className="w-full resize-none rounded-md border border-line bg-surface px-3 py-2 text-[13.5px] text-ink outline-none transition-[border-color,box-shadow] placeholder:text-ink-faint focus:border-brand focus:ring-2 focus:ring-brand/15"
+                        />
+                        <div className="mt-2 flex justify-end">
+                          <Button
+                            type="submit"
+                            size="sm"
+                            variant="primary"
+                            icon={Send}
+                            loading={submittingComments[post._id]}
+                            disabled={!commentDrafts[post._id]?.trim()}
+                          >
+                            Post comment
+                          </Button>
+                        </div>
+                      </div>
+                    </form>
+
+                    {commentsLoading[post._id] ? (
+                      <div className="flex justify-center py-5">
+                        <Loader2 size={20} className="animate-spin text-brand" aria-label="Loading comments" />
+                      </div>
+                    ) : (
+                      <CommentThread
+                        comments={commentsByPost[post._id] || []}
+                        currentUser={user}
+                        postId={post._id}
+                        onCommentLike={handleLikeComment}
+                        onCommentDelete={handleDeleteComment}
+                        onCommentEdit={(comment) => {
+                          setEditingComment(comment);
+                          setEditCommentContent(comment.content || "");
+                        }}
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {hasMore && (
+            <div className="border-t border-line pt-6">
+              <Button
+                variant="secondary"
+                onClick={() => fetchPosts(resourceFilter, page + 1)}
+                loading={loadingMore}
+              >
+                Load more knowledge
+              </Button>
+            </div>
+          )}
+
+          <EcosystemBand competitions={liveCompetitions} circles={topCircles} />
+        </>
       )}
 
-      {/* Empty state */}
-      {!loading && posts.length === 0 && (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
-          <MessageCircle size={36} className="mx-auto text-slate-300" />
-          <h3 className="mt-4 font-semibold text-slate-800">No posts yet</h3>
-          <p className="mt-2 text-sm text-slate-500">
-            {activeFilter
-              ? `No ${activeFilter} posts found. Try a different filter.`
-              : 'Be the first to share something with your community.'}
-          </p>
-        </div>
-      )}
-
-      {/* Posts */}
-      {!loading &&
-        posts.map((post) => (
-          <div key={post._id}>
-            <PostCard
-              post={post}
-              currentUser={user}
-              onLike={handleLike}
-              onSave={handleSave}
-              onDelete={openDeleteConfirmation}
-              onEdit={openEditModal}
-              onToggleComments={toggleComments}
-              isLiked={isLikedByMe(post)}
-              isSaved={savedPosts.has(post._id)}
+      <Modal
+        open={Boolean(editingPost)}
+        onClose={() => setEditingPost(null)}
+        title="Edit contribution"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setEditingPost(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="edit-contribution"
+              variant="primary"
+              loading={updatingPost}
+            >
+              Save changes
+            </Button>
+          </>
+        }
+      >
+        <form id="edit-contribution" onSubmit={handleUpdatePost} className="space-y-4">
+          <Field label="Title" htmlFor="edit-title">
+            <TextInput
+              id="edit-title"
+              value={editTitle}
+              onChange={(event) => setEditTitle(event.target.value)}
+              placeholder="Contribution title"
             />
+          </Field>
+          <Field label="Explanation" htmlFor="edit-content">
+            <TextArea
+              id="edit-content"
+              value={editContent}
+              onChange={(event) => setEditContent(event.target.value)}
+              rows={6}
+            />
+          </Field>
+          <Field label="Topics" htmlFor="edit-tags" hint="Comma separated, up to 10">
+            <TextInput
+              id="edit-tags"
+              value={editTagsInput}
+              onChange={(event) => setEditTagsInput(event.target.value)}
+              placeholder="react, system-design"
+            />
+          </Field>
+        </form>
+      </Modal>
 
-            {/* Inline comments */}
-            {expandedPosts[post._id] && (
-              <div className="rounded-b-2xl border border-t-0 border-slate-200 bg-white px-5 pb-5 pt-4">
-                <h4 className="mb-4 font-semibold text-slate-800">Comments</h4>
+      <Modal
+        open={Boolean(deletingPostId)}
+        onClose={() => setDeletingPostId(null)}
+        size="sm"
+        title="Delete this contribution?"
+        description="This action cannot be undone."
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setDeletingPostId(null)}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={handleDeletePost} loading={deletingPost} icon={Trash2}>
+              Delete
+            </Button>
+          </>
+        }
+      />
 
-                {/* Add comment */}
-                <form onSubmit={(e) => handleAddComment(e, post._id)} className="mb-5 flex gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-700">
-                    {getInitials(user?.name)}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <textarea
-                      value={commentDrafts[post._id] || ''}
-                      onChange={(e) =>
-                        setCommentDrafts((current) => ({ ...current, [post._id]: e.target.value }))
-                      }
-                      placeholder="Write a comment..."
-                      maxLength={1000}
-                      rows={2}
-                      className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                    />
-                    <div className="mt-2 flex items-center justify-between">
-                      <span className="text-xs text-slate-400">{(commentDrafts[post._id] || '').length}/1000</span>
-                      <button
-                        type="submit"
-                        disabled={submittingComments[post._id] || !commentDrafts[post._id]?.trim()}
-                        className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {submittingComments[post._id] ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-                        Comment
-                      </button>
-                    </div>
-                  </div>
-                </form>
-
-                {/* Comments loading */}
-                {commentsLoading[post._id] && (
-                  <div className="flex justify-center py-5">
-                    <Loader2 size={22} className="animate-spin text-blue-600" />
-                  </div>
-                )}
-
-                {/* Comments thread */}
-                {!commentsLoading[post._id] && (
-                  <CommentThread
-                    comments={commentsByPost[post._id] || []}
-                    currentUser={user}
-                    postId={post._id}
-                    onCommentLike={handleCommentLike}
-                    onCommentReply={handleCommentReply}
-                    onCommentDelete={handleDeleteComment}
-                    onCommentEdit={openEditComment}
-                  />
-                )}
-              </div>
-            )}
-          </div>
-        ))}
-
-      {/* Load more */}
-      {!loading && hasMore && (
-        <div className="flex justify-center">
-          <button
-            onClick={handleLoadMore}
-            disabled={loadingMore}
-            className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-6 py-3 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 transition disabled:opacity-50"
-          >
-            {loadingMore ? <Loader2 size={16} className="animate-spin" /> : null}
-            {loadingMore ? 'Loading...' : 'Load more'}
-          </button>
-        </div>
-      )}
-
-      {/* Edit Post Modal */}
-      {editingPost && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
-          onClick={closeEditModal}
-          role="dialog"
-          aria-modal="true"
-        >
-          <div
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">Edit Post</h2>
-              <button
-                onClick={closeEditModal}
-                disabled={updatingPost}
-                className="rounded-lg p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition disabled:opacity-50"
-              >
-                <X size={20} />
-              </button>
-            </div>
-            <form onSubmit={handleUpdatePost} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700">Content</label>
-                <textarea
-                  value={editContent}
-                  onChange={(e) => setEditContent(e.target.value)}
-                  maxLength={2000}
-                  rows={5}
-                  className="mt-1 w-full resize-none rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                  disabled={updatingPost}
-                />
-                <p className="mt-1 text-right text-xs text-slate-400">{editContent.length}/2000</p>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700">Tags (comma separated)</label>
-                <input
-                  type="text"
-                  value={editTagsInput}
-                  onChange={(e) => setEditTagsInput(e.target.value)}
-                  placeholder="React, AI, JavaScript"
-                  className="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-400"
-                  disabled={updatingPost}
-                />
-              </div>
-              <div className="flex justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={closeEditModal}
-                  disabled={updatingPost}
-                  className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={updatingPost || !editContent.trim()}
-                  className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {updatingPost ? <Loader2 size={17} className="animate-spin" /> : null}
-                  Save Changes
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Delete Post Confirmation */}
-      {deletingPostId && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
-          onClick={closeDeleteConfirmation}
-          role="dialog"
-          aria-modal="true"
-        >
-          <div
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">Delete Post</h2>
-              <button
-                onClick={closeDeleteConfirmation}
-                disabled={deletingPost}
-                className="rounded-lg p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition disabled:opacity-50"
-              >
-                <X size={20} />
-              </button>
-            </div>
-            <p className="mt-4 text-sm text-slate-600">
-              Are you sure you want to delete this post? This action cannot be undone.
-            </p>
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                onClick={closeDeleteConfirmation}
-                disabled={deletingPost}
-                className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleDeletePost}
-                disabled={deletingPost}
-                className="flex items-center gap-2 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {deletingPost ? <Loader2 size={17} className="animate-spin" /> : <Trash2 size={16} />}
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Edit Comment Modal */}
-      {editingComment && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
-          onClick={closeEditComment}
-          role="dialog"
-          aria-modal="true"
-        >
-          <div
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">Edit Comment</h2>
-              <button
-                onClick={closeEditComment}
-                disabled={updatingComment}
-                className="rounded-lg p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition disabled:opacity-50"
-              >
-                <X size={20} />
-              </button>
-            </div>
-            <form onSubmit={handleUpdateComment} className="mt-4 space-y-4">
-              <textarea
-                value={editCommentContent}
-                onChange={(e) => setEditCommentContent(e.target.value)}
-                maxLength={1000}
-                rows={4}
-                className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                disabled={updatingComment}
-                autoFocus
-              />
-              <p className="text-right text-xs text-slate-400">{editCommentContent.length}/1000</p>
-              <div className="flex justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={closeEditComment}
-                  disabled={updatingComment}
-                  className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={updatingComment || !editCommentContent.trim()}
-                  className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {updatingComment ? <Loader2 size={17} className="animate-spin" /> : null}
-                  Save Changes
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={Boolean(editingComment)}
+        onClose={() => setEditingComment(null)}
+        title="Edit comment"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setEditingComment(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="edit-comment"
+              variant="primary"
+              loading={updatingComment}
+            >
+              Save changes
+            </Button>
+          </>
+        }
+      >
+        <form id="edit-comment" onSubmit={handleUpdateComment}>
+          <Field label="Comment" htmlFor="edit-comment-body">
+            <TextArea
+              id="edit-comment-body"
+              value={editCommentContent}
+              onChange={(event) => setEditCommentContent(event.target.value)}
+              rows={4}
+            />
+          </Field>
+        </form>
+      </Modal>
     </div>
   );
 }

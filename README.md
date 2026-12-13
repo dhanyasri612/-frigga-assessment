@@ -53,17 +53,52 @@ requests, and call application services. Services use Mongoose models to read
 and write MongoDB documents. Authorization for private posts, attachments, and
 Circles is enforced by the backend.
 
-```text
-React pages and components
-          |
-          v
-Axios API services (access token + refresh-cookie handling)
-          |
-          v
-Express routes -> middleware/validation -> services -> Mongoose models
-                                                       |
-                                                       v
-                                                    MongoDB
+```mermaid
+flowchart TB
+    subgraph FRONTEND["Frontend - React + Vite"]
+        UI["React Pages and Components"]
+        ROUTER["React Router"]
+        STORE["Zustand Store"]
+        AXIOS["Axios API Services"]
+
+        UI --> ROUTER
+        UI <--> STORE
+        UI --> AXIOS
+        STORE <--> AXIOS
+    end
+
+    subgraph BACKEND["Backend - Node.js + Express"]
+        APP["Express Application"]
+        ROUTES["API Routes"]
+        AUTH_MW["Authentication Middleware"]
+        AUTHZ_MW["Authorization Middleware"]
+        VALIDATE_MW["Zod Request Validation"]
+        UPLOAD_MW["Upload Handling"]
+        CONTROLLERS["Controllers<br/>HTTP Request and Response Handling"]
+        SERVICES["Services<br/>Business Logic"]
+        MODELS["Mongoose Models"]
+
+        APP --> ROUTES
+        ROUTES --> AUTH_MW
+        AUTH_MW --> AUTHZ_MW
+        AUTHZ_MW --> VALIDATE_MW
+        VALIDATE_MW --> UPLOAD_MW
+        UPLOAD_MW --> CONTROLLERS
+        CONTROLLERS --> SERVICES
+        SERVICES --> MODELS
+    end
+
+    subgraph DATA["Data and Supporting Services"]
+        DB[("MongoDB Database")]
+        STORAGE[("Local Upload Storage")]
+        SMTP["SMTP Email Service"]
+    end
+
+    AXIOS <-->|"HTTP / JSON Requests and Responses"| APP
+    MODELS <-->|"Database Operations"| DB
+    SERVICES -->|"File Metadata and Access Checks"| MODELS
+    UPLOAD_MW <-->|"Upload and Retrieve Files"| STORAGE
+    SERVICES -->|"Email Verification and Password Recovery"| SMTP
 ```
 
 ## Project structure
@@ -213,6 +248,32 @@ npm run dev
 Vite serves the frontend on port `5173` by default. Set the backend
 `CLIENT_URL` to the exact frontend origin.
 
+## Demo accounts (optional)
+
+The project includes a demo user seeder that creates 100 fictional accounts with
+rich profiles across 10 technical domains (AI/ML, Web Development, Data Science,
+Cloud/DevOps, Cybersecurity, UI/UX, Programming/DSA, Mobile Development,
+Databases, Game Development). This is useful for populating the Discover,
+Circles, and Competitions pages during evaluation.
+
+```bash
+cd backend
+# Set a secure password first (20-72 UTF-8 bytes):
+export DEMO_USER_PASSWORD="YourSecureDemoPasswordHere123!"
+npm run seed:demo-users -- --confirm-demo-seed
+```
+
+Demo accounts use emails like `demo.user.001@example.test` through
+`demo.user.100@example.test` with the shared password. All profiles are
+fictional and tagged for safe cleanup:
+
+```bash
+npm run clean:demo-users -- --confirm-demo-seed
+```
+
+**Do not** run seeders against production data. The scripts validate the target
+database and refuse to run on unsafe connections.
+
 ## API overview
 
 Feature API routes are under `/api`; protected routes require authentication.
@@ -244,17 +305,19 @@ cd backend
 npm test
 ```
 
-Run frontend lint and production build:
+Run frontend lint, tests, and production build:
 
 ```bash
 cd frontend
 npm run lint
+npm run test
 npm run build
 ```
 
 The backend integration tests do not require or connect to MongoDB Atlas. The
-frontend package currently has lint and build scripts but no dedicated test
-script.
+frontend package includes a `test` script (`vitest run`) with unit and component
+tests for the Profile Settings form (17 passing, 1 known flaky focus test).
+Browser-level end-to-end coverage is not configured.
 
 ## Screenshots and demonstration
 
@@ -292,18 +355,64 @@ All screenshots captured from a running development environment using safe demo 
 - The production build currently emits a non-fatal large JavaScript chunk
   warning.
 - Browser-level end-to-end coverage is not configured in the frontend package.
+- Frontend lint reports 1 error in `Settings.jsx` (useEffect setState pattern).
+- 1 frontend test is flaky (focus management for chip-item server errors).
 
 ## Future improvements
 
 - Add a secure, sandboxed coding evaluator before scoring code challenges.
+- Fix frontend lint error in `Settings.jsx` useEffect.
+- Resolve flaky frontend test for chip-item server error focus.
 - Add browser end-to-end coverage for key member workflows and responsive
   layouts.
 - Review code splitting to reduce the production JavaScript bundle warning.
-- Add verified screenshots and a short demonstration for the project README.
+- Implement real-time notification updates via WebSockets.
+- Enhance Discover page with advanced filtering and pagination.
+
 
 ## AI development tools and Code0 experience
 
-This section does not claim that a particular AI extension has been used.
-**Code0 development activities will be documented after the required Code0
-extension is used.** The later report will include 3–5 real activities, their
-prompts, independent verification, and outcomes.
+CodeZero was used as an AI-assisted engineering tool during the ConnectMinds development process.
+
+### 1. Repository Exploration and Architecture Analysis
+
+**Task:** Understand the existing ConnectMinds codebase before making further improvements.
+
+**How CodeZero helped:**
+- Explored the repository structure and Git history.
+- Analyzed the Express.js backend architecture.
+- Visualized relationships between routes, controllers, middleware, services and models.
+- Generated repository dependency graphs to understand frontend and backend organization.
+
+**Independent verification:** Reviewed the repository structure and existing source files.
+
+**Outcome:** Improved understanding of the existing architecture and identified the appropriate areas for subsequent development.
+
+### 2. Profile Settings UX Implementation
+
+**Task:** Implement a robust, accessible Profile Settings form with real-time validation and resilient submission handling.
+
+**How CodeZero helped:**
+- Designed the form state architecture with separate loading, saving, and error states.
+- Implemented client-side validation mirroring the backend Zod schema (`updateProfileSchema`) with character counters and chip-group limits.
+- Added server error mapping for `400` responses with field-level messages (including chip-item paths like `skills.2`).
+- Built duplicate-submission guard using a `useRef` flag to prevent double POSTs before React state flushes.
+- Implemented pristine-form detection (comparing trimmed payloads) to disable Save when unchanged.
+- Added full accessibility: `aria-invalid`, `aria-describedby`, focus management to first invalid field, skeleton loading, and retry panel on load failure.
+- Wired success/error toasts via `react-hot-toast` with generic fallback for non-validation errors.
+- Wrote 18 Vitest/Testing Library tests covering validation, submission locking, server error mapping, retry flow, pristine guard, and blur validation.
+
+**Independent verification:** Ran `npm run lint` (1 lint error in Settings.jsx useEffect), `npm run test` (17 of 18 tests pass; 1 flaky focus test), and `npm run build` (success with large chunk warning). Verified form behavior in browser dev tools (network tab, focus order, aria attributes).
+
+**Outcome:** Profile Settings form with inline validation, loading states, duplicate prevention, accessibility features, and comprehensive test coverage. One known test flakiness in focus management for chip-item server errors.
+
+### 3. Additional development activities
+
+The following activities are planned or in progress but not yet completed with verified results:
+
+- **Backend Service Refactoring** — Analyze service implementations for code duplication and separation of concerns.
+- **Frontend State Management Enhancement** — Review Zustand store for auth state, token refresh logic, and re-render optimization.
+- **Notifications UX Improvement** — Enhance notification listing, real-time updates, and read-state management.
+- **Discover Page Enhancement** — Improve member discovery, search, and follow interactions.
+
+These will be documented with independent verification once completed.

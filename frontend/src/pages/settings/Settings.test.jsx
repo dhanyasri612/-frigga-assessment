@@ -349,4 +349,80 @@ describe("Settings form UX", () => {
     expect(await screen.findByLabelText(/full name/i)).toHaveValue("Dhanya Sri");
     expect(getMyProfile).toHaveBeenCalledTimes(2);
   });
+
+  it("does not submit a pristine form via Enter in a text field", async () => {
+    const user = userEvent.setup();
+    const { nameInput } = await renderSettings();
+
+    await user.type(nameInput, "{enter}");
+
+    expect(updateMyProfile).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("validates on blur once a field is touched, without a submit", async () => {
+    const user = userEvent.setup();
+    const { nameInput } = await renderSettings();
+
+    await user.clear(nameInput);
+    await user.type(nameInput, "A");
+    // No error yet: invalid but untouched (blur validation is the trigger).
+    expect(screen.queryByText(/name must be at least 2 characters/i)).not.toBeInTheDocument();
+
+    await user.tab();
+
+    expect(await screen.findByText(/name must be at least 2 characters/i)).toBeInTheDocument();
+    expect(nameInput).toHaveAttribute("aria-invalid", "true");
+    expect(updateMyProfile).not.toHaveBeenCalled();
+  });
+
+  it("maps a server chip-item error (skills.2) onto the Skills field", async () => {
+    const user = userEvent.setup();
+    const { nameInput } = await renderSettings();
+    updateMyProfile.mockRejectedValueOnce({
+      response: {
+        status: 400,
+        data: {
+          success: false,
+          message: "Validation failed",
+          errors: [{ field: "skills.2", message: "String must contain at most 50 character(s)" }],
+        },
+      },
+    });
+
+    await user.type(nameInput, " Changed");
+    await user.click(screen.getAllByRole("button", { name: /save changes/i })[0]);
+
+    expect(
+      await screen.findByText(/string must contain at most 50 character/i),
+    ).toBeInTheDocument();
+    const skillsInput = document.getElementById("settings-skills");
+    expect(skillsInput).toHaveAttribute("aria-invalid", "true");
+    // Focus moves programmatically once the mapped error renders (async).
+    await waitFor(() => {
+      expect(skillsInput).toHaveFocus();
+    });
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("shows an inline error and focus for an over-limit chip group from the loaded profile", async () => {
+    const user = userEvent.setup();
+    const overLimit = cloneProfile();
+    overLimit.profile.skills = Array.from({ length: 21 }, (_, i) => `Skill ${i + 1}`);
+    getMyProfile.mockReset();
+    getMyProfile.mockResolvedValue({ data: { user: overLimit } });
+    await renderSettings();
+
+    // Make an unrelated change so Save enables, then submit: the client mirror
+    // must surface the chip error inline and focus the skills input.
+    const nameInput = screen.getByLabelText(/full name/i);
+    await user.type(nameInput, " Changed");
+    await user.click(screen.getAllByRole("button", { name: /save changes/i })[0]);
+
+    expect(await screen.findByText(/up to 20 skills/i)).toBeInTheDocument();
+    const skillsInput = document.getElementById("settings-skills");
+    expect(skillsInput).toHaveAttribute("aria-invalid", "true");
+    expect(skillsInput).toHaveFocus();
+    expect(updateMyProfile).not.toHaveBeenCalled();
+  });
 });

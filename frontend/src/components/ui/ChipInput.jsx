@@ -45,7 +45,9 @@ export default function ChipInput({
     setItems(items.filter((entry) => entry !== item));
   };
 
-  const messageId = id ? `${id}-message` : undefined;
+  // Only reference the Field message paragraph when it will actually render
+  // (error wins over hint in Field), avoiding a dangling aria-describedby.
+  const messageId = id && (error || description) ? `${id}-message` : undefined;
 
   return (
     <div>

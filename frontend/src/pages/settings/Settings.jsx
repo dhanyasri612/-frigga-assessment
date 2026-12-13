@@ -63,7 +63,9 @@ function serverFieldErrors(err) {
   if (!Array.isArray(issues) || issues.length === 0) return null;
   const mapped = {};
   for (const issue of issues) {
-    const field = issue?.field;
+    // Backend joins Zod paths with ".", so chip item issues arrive as e.g.
+    // "skills.2" — map them onto the chip group field itself.
+    const field = String(issue?.field || "").replace(/\.\d+$/, "");
     if (field && FIELD_IDS[field] && !mapped[field]) {
       mapped[field] = issue.message || "Invalid value.";
     }
@@ -98,14 +100,19 @@ export default function Settings() {
   // submit in the same tick could otherwise slip through before it flips.
   const savingRef = useRef(false);
 
-  const loadProfile = useCallback(async () => {
-    // Initial state already renders the skeleton, so only reset the loading
-    // flags when retrying after a failed load (keeps setState out of the
-    // mount effect, which the react-hooks lint rule forbids).
+  /**
+   * Single profile loader for first mount and Retry. Returns false when the
+   * component unmounted mid-flight (mount guard) so callers stop touching state.
+   * `setLoading` is called with a function so the mount path (initial state
+   * already shows the skeleton) does not setState synchronously in the effect,
+   * which the react-hooks lint rule forbids.
+   */
+  const loadProfile = useCallback(async (isCancelled = () => false) => {
     setLoading((wasLoading) => (wasLoading ? wasLoading : true));
     setLoadError(false);
     try {
       const res = await getMyProfile();
+      if (isCancelled()) return false;
       const profileUser = res.data?.user || res.data || {};
       const values = valuesFromProfile(profileUser);
       setEmail(profileUser.email || "");
@@ -121,45 +128,23 @@ export default function Settings() {
       setErrors({});
       setTouched({});
       setSubmitAttempted(false);
+      return true;
     } catch {
       // Gate the form behind an inline retry instead of a blank editable form.
-      setLoadError(true);
+      if (!isCancelled()) setLoadError(true);
+      return false;
     } finally {
-      setLoading(false);
+      if (!isCancelled()) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const res = await getMyProfile();
-        if (cancelled) return;
-        const profileUser = res.data?.user || res.data || {};
-        const values = valuesFromProfile(profileUser);
-        setEmail(profileUser.email || "");
-        setName(values.name);
-        setBio(values.bio);
-        setLocation(values.location);
-        setEducation(values.education);
-        setAvatar(values.avatar);
-        setInterests(values.interests);
-        setSkills(values.skills);
-        setLearningGoals(values.learningGoals);
-        setSavedValues(values);
-        setErrors({});
-        setTouched({});
-        setSubmitAttempted(false);
-      } catch {
-        if (!cancelled) setLoadError(true);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
+    loadProfile(() => cancelled);
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadProfile]);
 
   const currentValues = useMemo(
     () => ({ name, bio, location, education, avatar, interests, skills, learningGoals }),
@@ -216,6 +201,9 @@ export default function Settings() {
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (savingRef.current) return;
+    // Disabled Save buttons do not block Enter-key submission from a pristine
+    // form — guard here so an untouched form never fires a no-op PATCH.
+    if (isPristine) return;
 
     const values = currentValues;
     const fieldErrors = validateProfileSettings(values);
@@ -256,7 +244,10 @@ export default function Settings() {
       const mapped = serverFieldErrors(err);
       if (mapped) {
         setErrors(mapped);
-        focusFirstInvalid(mapped);
+        // Focus after this tick: synchronously here the target is still
+        // disabled (saving clears in `finally`), and disabled controls
+        // refuse focus — in browsers and jsdom alike.
+        queueMicrotask(() => focusFirstInvalid(mapped));
       } else {
         toast.error(err.response?.data?.message || "Unable to save profile. Please try again.");
       }
@@ -301,7 +292,7 @@ export default function Settings() {
                 </p>
               </div>
             </div>
-            <Button variant="primary" onClick={loadProfile}>
+            <Button variant="primary" onClick={() => loadProfile()}>
               Retry
             </Button>
           </div>

@@ -347,6 +347,35 @@ Browser-level end-to-end coverage is not configured.
 
 All screenshots captured from a running development environment using safe demo accounts. No real member data or credentials are displayed.
 
+### Video demonstration
+
+[▶ Watch ConnectMinds Demo (MOV, 80 MB)](docs/screenshots/demo.mov)
+
+> **Note:** The `.mov` file will download when clicked — GitHub README does not play `.mov` inline. For inline playback, convert to GIF or MP4 (see commands below) and replace the link above.
+
+<details>
+<summary>Convert to inline-playable format (optional)</summary>
+
+```bash
+# GIF — plays inline everywhere
+ffmpeg -i docs/screenshots/demo.mov \
+  -vf "fps=12,scale=900:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse" \
+  docs/screenshots/demo.gif
+```
+
+```bash
+# MP4 — smaller, better quality, use <video> tag
+ffmpeg -i docs/screenshots/demo.mov \
+  -c:v libx264 -crf 23 -preset fast \
+  docs/screenshots/demo.mp4
+```
+
+Then replace the link with:
+- `![ConnectMinds Demo](docs/screenshots/demo.gif)` for GIF
+- `<video src="docs/screenshots/demo.mp4" controls width="900"></video>` for MP4
+
+</details>
+
 ## Known limitations
 
 - Coding challenge submissions remain pending evaluation; no code runner is

@@ -75,3 +75,9 @@ Desktop.ini
 
 # Local archives (source snapshots in the current worktree remain ignored)
 *.zip
+
+
+# Local development and AI tool configuration
+.code0/
+.vscode/
+.github/
